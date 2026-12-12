@@ -453,13 +453,14 @@ function listing(route) {
 
 function filtersHTML(base, f) {
   const opt = (g, v, label, n, on, extra = '') => `<button class="fopt ${on ? 'on' : ''}" data-a="fx" data-g="${g}" data-v="${esc(v)}" ${!n && !on ? 'disabled' : ''} aria-pressed="${on}">${extra || '<i class="box"></i>'}<span>${label}</span><small>${n}</small></button>`;
-  const head = (t, g, show) => `<div class="fhead"><h4>${t}</h4>${show ? `<button class="fclr" data-a="fxclear" data-g="${g}">Limpar</button>` : ''}</div>`;
+  const info = (t) => `<span class="finfo" tabindex="0" aria-label="${t}">${I.info(14)}<span class="ftip" role="tooltip">${t}</span></span>`;
+  const head = (t, g, show, tip = '') => `<div class="fhead"><h4>${t}${tip ? info(tip) : ''}</h4>${show ? `<button class="fclr" data-a="fxclear" data-g="${g}">Limpar</button>` : ''}</div>`;
   // caminho do nicho
   const path = [f.pub.map(pubName).join(' + '), f.dept && deptName(f.dept), f.type.join(', ')].filter(Boolean);
-  let h = `<div class="fpath">${path.length ? `<span class="lbl">Seu nicho</span><div>${path.map((x, i) => `${i ? `<i>›</i>` : ''}<b>${esc(x)}</b>`).join('')}</div>` : `<span class="lbl">Monte seu nicho</span><div class="muted">Escolha público e departamento. O filtro mostra só o que faz sentido.</div>`}</div>`;
+  let h = path.length ? `<div class="fpath"><span class="lbl">Seu nicho</span><div>${path.map((x, i) => `${i ? `<i>›</i>` : ''}<b>${esc(x)}</b>`).join('')}</div></div>` : '';
   // 1. público
   const pubs = PUBLICS.map(([k, n]) => [k, n, facet(base, f, 'pub', (p) => p.pub.includes(k))]).filter(([k, , c]) => c || f.pub.includes(k));
-  if (pubs.length > 1 || f.pub.length) h += `<div class="fsec">${head('Para quem', 'pub', f.pub.length)}<div class="fpubs">${pubs.map(([k, n, c]) => `<button class="fpub ${f.pub.includes(k) ? 'on' : ''}" data-a="fx" data-g="pub" data-v="${k}">${n}<small>${c}</small></button>`).join('')}</div></div>`;
+  if (pubs.length > 1 || f.pub.length) h += `<div class="fsec">${head('Para quem', 'pub', f.pub.length, 'Escolha público e departamento. O filtro mostra só o que faz sentido para o seu nicho.')}<div class="fpubs">${pubs.map(([k, n, c]) => `<button class="fpub ${f.pub.includes(k) ? 'on' : ''}" data-a="fx" data-g="pub" data-v="${k}">${n}<small>${c}</small></button>`).join('')}</div></div>`;
   // 2. departamento
   const deps = DEPTS.map(([k, n]) => [k, n, facet(base, f, ['dept', 'type', 'size'], (p) => p.dept === k)]).filter(([k, , c]) => c || f.dept === k);
   h += `<div class="fsec">${head('Departamento', 'dept', f.dept)}<div class="fdeps">${deps.map(([k, n, c]) => `<button class="fdep ${f.dept === k ? 'on' : ''}" data-a="fx" data-g="dept" data-v="${k}">${sil(k === 'calcados' ? 'shoe' : k === 'jeans' ? 'pants' : k === 'moda-praia' ? 'bikini' : k === 'acessorios' ? 'bag' : k === 'fitness' ? 'set' : 'tee', f.dept === k ? '#fff' : '#5b6472')}<span>${n}</span><small>${c}</small></button>`).join('')}</div></div>`;
@@ -480,7 +481,7 @@ function filtersHTML(base, f) {
     }).filter(([, l]) => l.length);
     if (groups.length) h += `<div class="fsec">${head(groups.length === 1 ? SIZE_SYS[groups[0][0]].label : 'Tamanho', 'size', f.size.length)}${groups.map(([sys, list]) => `<div class="szgrp">${groups.length > 1 ? `<span class="szl">${SIZE_SYS[sys].label}</span>` : ''}<div class="szs">${list.map((s) => { const k = `${sys}:${s}`; const n = facet(base, f, 'size', (p) => sizeKeys(p).includes(k)); return `<button class="sz ${f.size.includes(k) ? 'on' : ''}" data-a="fx" data-g="size" data-v="${esc(k)}" title="${plural(n, 'produto', 'produtos')}">${s}</button>`; }).join('')}</div></div>`).join('')}</div>`;
   } else {
-    h += `<div class="fsec">${head('Tamanho', 'size', false)}<div class="fhint">${I.spark(13)} Escolha um departamento. Assim roupa mostra P, M, G e calçado mostra numeração.</div></div>`;
+    h += `<div class="fsec szlock">${head('Tamanho', 'size', false, 'Escolha um departamento para liberar. Roupa mostra P, M, G e calçado mostra numeração.')}<div class="szs">${['PP', 'P', 'M', 'G', 'GG', 'XG'].map((x) => `<button class="sz" disabled>${x}</button>`).join('')}</div></div>`;
   }
   // 5. cor
   const cols = COLOR_FAM.map(([n, hex]) => [n, hex, facet(base, f, 'color', (p) => p.colors.some((c) => famOf(c.name) === n))]).filter(([n, , c]) => c || f.color.includes(n));
