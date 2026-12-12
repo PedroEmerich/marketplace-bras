@@ -188,10 +188,10 @@ function pcard(p) {
   </article>`;
 }
 
-function scard(s) {
+function scard(s, featured) {
   const ps = products().filter((p) => p.store === s.id).slice(0, 3);
   return `<a class="scard" href="#/loja/${s.id}">
-    <div class="shead"><span class="avatar">${s.initials}</span><div><b>${s.name}</b><small>${s.street} · Brás</small></div></div>
+    <div class="shead"><span class="avatar">${s.initials}</span><div><b>${s.name}</b><small>${s.street} · Brás</small></div>${featured ? `<span class="feat-tag">${I.star(11)} Destaque</span>` : ''}</div>
     <div class="sthumbs">${[0, 1, 2].map((i) => `<div style="background:${s.palette[i]}">${ps[i] ? photo(ps[i], 0, 240) : ''}</div>`).join('')}</div>
     <div class="sfoot"><span>${s.segment}</span><b>Pedido mín. ${brl0(s.min)}</b></div>
   </a>`;
@@ -325,6 +325,11 @@ function home() {
     </section>
 
     <section class="section">
+      <div class="section-head"><div><h2>Lojas em destaque no Brás</h2><p>Lojas verificadas com mais vendas e melhor avaliação.</p></div><a class="link" href="#/lojas">Ver todas as lojas</a></div>
+      <div class="stores">${STORES.slice(0, 4).map((x) => scard(x, true)).join('')}</div>
+    </section>
+
+    <section class="section">
       <div class="section-head"><h2>Navegue por categoria</h2><a class="link" href="#/busca">Ver todas</a></div>
       <div class="cats">${CATEGORIES.map((c) => `<a class="cat" href="#/c/${c.slug}"><div class="circle" style="background:${c.bg}">${sil(c.slug === 'jeans' ? 'pants' : c.slug === 'moda-praia' ? 'bikini' : c.slug === 'acessorios' ? 'bag' : c.icon, c.color)}</div><b>${c.name}</b></a>`).join('')}</div>
     </section>
@@ -335,10 +340,6 @@ function home() {
       <div class="grid" id="bestgrid">${list.map(pcard).join('')}</div>
     </section>
 
-    <section class="section">
-      <div class="section-head"><h2>Lojas em destaque no Brás</h2><a class="link" href="#/lojas">Ver todas as lojas</a></div>
-      <div class="stores">${STORES.slice(0, 4).map(scard).join('')}</div>
-    </section>
   </div></div>`;
 }
 home.mount = () => every(() => { const t = $('#timer'); if (!t) return; const [h, m, s] = untilMidnight(); t.innerHTML = `<span>${h}</span>:<span>${m}</span>:<span>${s}</span>`; }, 1000);
