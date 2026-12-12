@@ -750,3 +750,37 @@ body.glassy { background: #eef0f4; }
 .icon-btn.done { background: var(--green); color: #fff; border-color: var(--green); animation: bump .4s ease; }
 .nav .all.active { border-color: var(--ink); }
 .optrow { margin-bottom: 16px; }
+
+/* ---------- Login: card que gira (modo demo) ---------- */
+.flip { perspective: 1800px; position: relative; }
+.flip-inner { position: relative; height: 100%; transition: transform .75s cubic-bezier(.3, 1.3, .5, 1); transform-style: preserve-3d; }
+.flip.on .flip-inner { transform: rotateY(180deg); }
+.face { -webkit-backface-visibility: hidden; backface-visibility: hidden; background: #fff; }
+.face.front { position: relative; min-height: 100%; padding-bottom: 64px; }
+.face.back { position: absolute; inset: 0; transform: rotateY(180deg); overflow: auto; display: flex; flex-direction: column; }
+.face.back h1 { font-size: 30px; font-weight: 800; margin: 14px 0 6px; }
+.face.back > p { color: var(--muted); margin-bottom: 20px; }
+.demo-tag { position: absolute; right: 22px; bottom: 20px; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 99px; font-size: 12.5px; font-weight: 700; color: var(--blue); background: var(--blue-50); border: 1px solid var(--blue-100); transition: .15s; letter-spacing: .02em; }
+.demo-tag:hover { background: var(--blue); color: #fff; border-color: var(--blue); transform: translateY(-1px); }
+.demo-tag svg { transition: transform .4s; }
+.demo-tag:hover svg { transform: rotate(90deg); }
+.back-tag { position: static; align-self: flex-end; margin-top: auto; }
+.demo-badge { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; background: #fde68a; color: #78350f; font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 99px; border: 1px solid #f5c84b; }
+.roles { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+.role { display: flex; align-items: center; gap: 14px; text-align: left; border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; background: #fff; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.role:hover, .role:focus-visible { border-color: var(--ink); transform: translateX(3px); box-shadow: var(--shadow); }
+.role > svg { color: var(--muted); flex-shrink: 0; transition: transform .15s; }
+.role:hover > svg { transform: translateX(3px); color: var(--ink); }
+.role.picked { border-color: var(--blue); background: var(--blue-50); }
+.ri { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: #fff; flex-shrink: 0; }
+.rt { flex: 1; min-width: 0; }
+.rt b { display: block; font-size: 15px; }
+.rt small { color: var(--muted); font-size: 12.5px; line-height: 1.35; display: block; margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) { .flip-inner { transition: none; } }
+@media (max-width: 640px) { .face.back h1 { font-size: 25px; } }
+/* frente e verso na mesma célula: card fica com a altura do lado maior */
+.flip-inner { display: grid; }
+.face.front, .face.back { grid-area: 1 / 1; position: relative; inset: auto; min-height: 0; overflow: visible; }
+.face.front { padding-bottom: 72px; }
+.face.back { padding-bottom: 28px; }
+.back-tag { margin-top: 4px; }

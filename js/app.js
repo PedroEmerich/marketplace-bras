@@ -672,17 +672,32 @@ function authPage() {
           <h2 style="margin-top:40px">Preço de revenda liberado para a sua loja.</h2><p>Cadastro gratuito para lojistas com CNPJ ou MEI.</p></div>
         <ul><li>${I.check(16)} Compre de várias lojas no mesmo carrinho</li><li>${I.check(16)} Grade aberta e desconto por quantidade</li><li>${I.check(16)} Pix protegido até o envio</li><li>${I.check(16)} Entrega na excursão sem custo</li></ul>
       </div>
-      <div class="form">
+      <div class="flip ${S.ui.flip ? 'on' : ''}" id="flip">
+      <div class="flip-inner">
+      <div class="form face front" ${S.ui.flip ? 'aria-hidden="true"' : ''}>
         <div class="tabs"><button class="${tab === 'login' ? 'on' : ''}" data-a="authtab" data-t="login">Entrar</button><button class="${tab === 'signup' ? 'on' : ''}" data-a="authtab" data-t="signup">Criar conta</button></div>
         ${tab === 'login' ? `<h1>Bem-vindo de volta</h1><p>Entre para ver seus pedidos e preços de revenda.</p>
           <form data-form="login" novalidate>${field('email', 'E-mail', '', 'voce@sualoja.com.br', true, 'type="email" autocomplete="email"')}${field('pass', 'Senha', '', '••••••••', true, 'type="password" autocomplete="current-password"')}
-          <button class="btn btn-primary btn-block" style="height:48px">Entrar</button>
-          <button type="button" class="btn btn-ghost btn-block" style="margin-top:10px" data-a="demologin">Entrar com conta de demonstração</button></form>`
+          <button class="btn btn-primary btn-block" style="height:48px">Entrar</button></form>`
         : `<h1>Cadastre sua loja</h1><p>Leva menos de 1 minuto.</p>
           <form data-form="signup" novalidate>${field('store', 'Nome da loja', '', 'Ex.: Boutique Flor de Lis', true)}${field('doc', 'CNPJ ou MEI', '', '00.000.000/0000-00', true, 'data-mask="cnpj"')}
           <div class="fields2">${field('name', 'Seu nome', '', 'Nome completo', true)}${field('phone', 'WhatsApp', '', '(00) 0 0000-0000', true, 'data-mask="phone"')}</div>
           ${field('email', 'E-mail', '', 'voce@sualoja.com.br', true, 'type="email"')}
           <button class="btn btn-primary btn-block" style="height:48px">Criar conta grátis</button></form>`}
+        <button class="demo-tag" data-a="flip" aria-label="Abrir modo demonstração">${I.spark(13)} Demo</button>
+      </div>
+      <div class="form face back" ${S.ui.flip ? '' : 'aria-hidden="true"'}>
+        <span class="demo-badge">${I.spark(13)} Modo demonstração</span>
+        <h1>Entrar como</h1>
+        <p>Escolha um perfil para explorar a plataforma. Sem digitar nada.</p>
+        <div class="roles">
+          <button class="role" data-a="role" data-r="buyer"><span class="ri" style="background:var(--blue)">${I.bag(20)}</span><span class="rt"><b>Comprador · lojista</b><small>Juliana, da Loja da Ju. Monte pedidos com várias lojas e pague no Pix.</small></span>${I.arrow(18)}</button>
+          <button class="role" data-a="role" data-r="seller"><span class="ri" style="background:var(--ink)">${I.store(20)}</span><span class="rt"><b>Loja do Brás · vendedor</b><small>Casa Lume Moda. Painel com pedidos, produtos, mensagens e repasses.</small></span>${I.arrow(18)}</button>
+          <button class="role" data-a="role" data-r="guest"><span class="ri" style="background:#8fb0ff;color:var(--ink)">${I.eye(20)}</span><span class="rt"><b>Visitante</b><small>Navegue sem conta, como quem acabou de chegar no marketplace.</small></span>${I.arrow(18)}</button>
+        </div>
+        <button class="demo-tag back-tag" data-a="flip">${I.back(13)} Voltar ao login</button>
+      </div>
+      </div>
       </div>
     </div>
   </div></div>`;
@@ -978,6 +993,15 @@ const A = {
   fsize: (el) => { S.ui.f.size = S.ui.f.size === el.dataset.s ? '' : el.dataset.s; $$('[data-a=fsize]').forEach((b) => b.classList.toggle('on', b.dataset.s === S.ui.f.size)); filterResults(); },
   freset: () => { S.ui.fkey = null; if (S.route.query.q) location.hash = '#/busca'; else render(); },
   authtab: (el) => { S.ui.authTab = el.dataset.t; render(); },
+  flip: () => { S.ui.flip = !S.ui.flip; const f = $('#flip'); f.classList.toggle('on', S.ui.flip); $$('.face', f).forEach((x) => x.toggleAttribute('aria-hidden')); later(() => $(S.ui.flip ? '.back .role' : '.front input', f)?.focus({ preventScroll: true }), 650); },
+  role: (el) => {
+    el.classList.add('picked'); S.ui.flip = false;
+    later(() => {
+      if (el.dataset.r === 'buyer') return A.demologin();
+      if (el.dataset.r === 'seller') { toast('Você entrou como Casa Lume Moda'); location.hash = '#/painel'; return; }
+      S.user = null; save(); toast('Navegando como visitante'); location.hash = '#/';
+    }, 350);
+  },
   demologin: () => { S.user = { name: 'Juliana Prado', store: 'Loja da Ju', doc: '12.345.678/0001-90', phone: '(11) 9 8765-4321', email: 'ju@lojadaju.com.br' }; save(); toast('Bem-vinda, Juliana! Preços de revenda liberados'); location.hash = '#/'; },
   logout: () => { S.user = null; save(); toast('Você saiu da conta'); location.hash = '#/'; },
   scroll: (el, e) => { e.preventDefault(); document.getElementById(el.dataset.t)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
