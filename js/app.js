@@ -1,0 +1,1045 @@
+/* BrásDireto — front-end demonstrativo (SPA sem build) */
+import { CATEGORIES, STORES, PRODUCTS, DELIVERY, EXCURSIONS, SELLER_ORDERS, SELLER_TOP, SALES_30D, PAYOUTS, CHATS, img } from './data.js';
+import { I, sil } from './icons.js';
+
+/* ============ Utils ============ */
+const $ = (q, el = document) => el.querySelector(q);
+const $$ = (q, el = document) => [...el.querySelectorAll(q)];
+const brl = (n) => 'R$ ' + Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const brl0 = (n) => 'R$ ' + Math.round(n).toLocaleString('pt-BR');
+const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = (s = '') => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
+const store = (id) => STORES.find((s) => s.id === id);
+const cat = (slug) => CATEGORIES.find((c) => c.slug === slug);
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+/* ============ Estado ============ */
+const SEED_CART = [
+  { key: 'k1', pid: 'vestido-midi-alcinha', color: 'Verde sálvia', grade: { P: 2, M: 4, G: 3, GG: 1 } },
+  { key: 'k2', pid: 'calca-wide-leg', color: 'Azul médio', grade: { 38: 2, 40: 2, 42: 2 } },
+  { key: 'k3', pid: 'bermuda-jeans-masc', color: 'Azul escuro', grade: { 40: 2, 42: 2 } },
+  { key: 'k4', pid: 'blusa-canelada', color: 'Off-white', grade: { P: 2, M: 2, G: 2, GG: 2 } },
+];
+const S = {
+  cart: load('bd_cart', SEED_CART),
+  favs: load('bd_favs', []),
+  orders: load('bd_orders', []),
+  user: load('bd_user', null),
+  delivery: load('bd_delivery', 'excursao'),
+  ship: load('bd_ship', {}),
+  custom: load('bd_custom', []),
+  inactive: load('bd_inactive', []),
+  sOrders: load('bd_sorders', SELLER_ORDERS),
+  chats: load('bd_chats', CHATS),
+  sconf: load('bd_sconf', { name: 'Casa Lume Moda', phone: '(11) 9 4002-8922', pix: 'financeiro@casalume.com.br', hours: 'Seg a sáb · 7h às 17h', min: 300 }),
+  ui: {},
+};
+const save = () => {
+  const map = { cart: 'bd_cart', favs: 'bd_favs', orders: 'bd_orders', user: 'bd_user', delivery: 'bd_delivery', ship: 'bd_ship', custom: 'bd_custom', inactive: 'bd_inactive', sOrders: 'bd_sorders', chats: 'bd_chats', sconf: 'bd_sconf' };
+  for (const [k, v] of Object.entries(map)) { try { localStorage.setItem(v, JSON.stringify(S[k])); } catch { /* cheio */ } }
+};
+
+const allProducts = () => [...PRODUCTS, ...S.custom];
+const products = () => allProducts().filter((p) => !S.inactive.includes(p.id));
+const product = (id) => allProducts().find((p) => p.id === id);
+
+/* ============ Preço ============ */
+const minQty = (p) => p.tiers[0][0];
+const unitPrice = (p, q) => { let pr = p.tiers[0][1]; for (const [m, v] of p.tiers) if (q >= m) pr = v; return pr; };
+const tierIdx = (p, q) => { let i = 0; p.tiers.forEach(([m], j) => { if (q >= m) i = j; }); return i; };
+const qtyOf = (grade) => Object.values(grade).reduce((a, b) => a + (+b || 0), 0);
+const unitName = (p, n = 2) => (p.unit === 'kit' ? (n === 1 ? 'kit' : 'kits') : (n === 1 ? 'peça' : 'peças'));
+const lineCalc = (l) => { const p = product(l.pid); const q = qtyOf(l.grade); const u = unitPrice(p, q); return { p, q, u, total: q * u }; };
+const sizeRange = (p) => (p.sizes.length === 1 ? (p.sizes[0] === 'Único' ? 'Tam. único' : p.sizes[0]) : `${p.sizes[0]} ao ${p.sizes[p.sizes.length - 1]}`);
+const gradeText = (g) => Object.entries(g).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v}`).join(' · ');
+
+function cartGroups() {
+  const groups = {};
+  for (const l of S.cart) {
+    const p = product(l.pid); if (!p) continue;
+    const g = (groups[p.store] ||= { store: store(p.store), lines: [], total: 0, pcs: 0 });
+    const c = lineCalc(l);
+    g.lines.push({ ...l, ...c }); g.total += c.total; g.pcs += c.q;
+  }
+  return Object.values(groups).map((g) => ({ ...g, min: g.store.id === 'casa-lume' ? S.sconf.min : g.store.min, get short() { return Math.max(0, this.min - this.total); } }));
+}
+const cartTotals = () => { const gs = cartGroups(); const sub = gs.reduce((a, g) => a + g.total, 0); const pcs = gs.reduce((a, g) => a + g.pcs, 0); const d = DELIVERY.find((x) => x.id === S.delivery); return { gs, sub, pcs, ship: d.price, total: sub + d.price, short: gs.filter((g) => g.short > 0) }; };
+
+/* ============ Imagens ============ */
+function photo(p, i = 0, w = 640, extra = '') {
+  const c = cat(p.cats[0]) || CATEGORIES[0];
+  const col = p.colors?.[0]?.hex && !['#f5f5f4', '#efe7da'].includes(p.colors[0].hex) ? p.colors[0].hex : c.color;
+  const src = p.photoData ? p.photoData : (p.photos?.length ? img(p.photos[i % p.photos.length], w) : '');
+  return `<div class="ph ${extra}" style="background:${c.bg}">${src ? `<img src="${src}" alt="${esc(p.name)}" loading="lazy" decoding="async">` : ''}${sil(p.icon, col)}</div>`;
+}
+document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') { e.target.classList.add('loaded'); e.target.parentElement?.classList.add('ok'); e.target.closest('.promo')?.classList.add('ready'); } }, true);
+document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') { e.target.parentElement?.classList.add('err'); e.target.remove(); } }, true);
+function markCached() { $$('img').forEach((im) => { if (im.complete && im.naturalWidth) { im.classList.add('loaded'); im.parentElement?.classList.add('ok'); im.closest('.promo')?.classList.add('ready'); } }); }
+
+/* ============ Toast / modal / drawer ============ */
+function toast(msg, link) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<span class="ok">${I.check(12)}</span><span>${msg}</span>${link ? `<a href="${link[1]}">${link[0]}</a>` : ''}`;
+  $('#toasts').appendChild(t);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 260); }, 3200);
+}
+const overlay = $('#overlay');
+function openModal(html, wide) {
+  const box = $('#modalbox'); box.innerHTML = html; box.style.maxWidth = wide ? wide + 'px' : '';
+  $('#modal').classList.add('open'); overlay.classList.add('open'); markCached();
+  setTimeout(() => box.querySelector('input:not([type=hidden]),select')?.focus(), 50);
+}
+function closeModal() { $('#modal').classList.remove('open'); if (!$('#drawer').classList.contains('open')) overlay.classList.remove('open'); clearTimers('modal'); }
+function openDrawer() { renderDrawer(); $('#drawer').classList.add('open'); overlay.classList.add('open'); }
+function closeDrawer() { $('#drawer').classList.remove('open'); if (!$('#modal').classList.contains('open')) overlay.classList.remove('open'); }
+overlay.addEventListener('click', () => { closeModal(); closeDrawer(); });
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); closeSuggest(); } });
+
+/* ============ Timers ============ */
+const timers = { page: [], modal: [] };
+const every = (fn, ms, scope = 'page') => { fn(); timers[scope].push(setInterval(fn, ms)); };
+const later = (fn, ms, scope = 'page') => timers[scope].push(setTimeout(fn, ms));
+function clearTimers(scope) { timers[scope].forEach((t) => { clearInterval(t); clearTimeout(t); }); timers[scope] = []; }
+
+function untilMidnight() { const n = new Date(); const m = new Date(n); m.setHours(24, 0, 0, 0); const s = Math.floor((m - n) / 1000); return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((x) => String(x).padStart(2, '0')); }
+
+/* ============ Layout ============ */
+const cartCount = () => S.cart.length ? new Set(S.cart.map((l) => product(l.pid)?.store)).size : 0;
+const cartPcs = () => S.cart.reduce((a, l) => a + qtyOf(l.grade), 0);
+
+function header(route) {
+  const cur = route.name === 'cat' ? route.params[0] : route.name;
+  return `
+  <div class="topbar"><div class="wrap"><span>Compre direto das lojas do Brás para revender na sua loja</span><span class="right"><span>Entrega em excursão, transportadora ou retirada</span><span>Pagamento via Pix</span></span></div></div>
+  <header class="header">
+    <div class="wrap">
+      <div class="row">
+        <a class="logo" href="#/" aria-label="BrásDireto, início"><span class="logo-mark">${I.logoB()}</span><span>Brás<b>Direto</b></span></a>
+        <div class="search-wrap">
+          <form class="search" data-form="search" role="search">
+            <input id="q" name="q" autocomplete="off" placeholder="Busque por produto, loja ou rua do Brás" value="${esc(route.name === 'busca' ? route.query.q || '' : '')}" aria-label="Buscar">
+            <button type="submit">${I.search(16)}<span>Buscar</span></button>
+          </form>
+          <div class="suggest" id="suggest"></div>
+        </div>
+        <nav class="hactions">
+          <a href="#/vender" class="hide-sm">Quero vender</a>
+          ${S.user ? `<a href="#/pedidos">${I.user(18)}<span class="hide-sm">${esc(S.user.name.split(' ')[0])}</span></a>` : `<a href="#/entrar">${I.user(18)}<span class="hide-sm">Entrar</span></a>`}
+          <button class="cart-btn" data-a="drawer" aria-label="Abrir meu pedido">${I.bag(19)}<span class="count" id="ccount" ${cartCount() ? '' : 'hidden'}>${cartCount()}</span></button>
+        </nav>
+      </div>
+      <nav class="nav" aria-label="Categorias">
+        <a class="all" href="#/busca">${I.menu(15)} Categorias</a>
+        ${CATEGORIES.filter((c) => c.slug !== 'jaquetas').map((c) => `<a href="#/c/${c.slug}" class="${cur === c.slug ? 'active' : ''}">${c.name}</a>`).join('')}
+        <a class="deal ${cur === 'ofertas' ? 'active' : ''}" href="#/ofertas">Ofertas do dia</a>
+        <a href="#/lojas" class="${cur === 'lojas' ? 'active' : ''}">Lojas</a>
+      </nav>
+    </div>
+  </header>`;
+}
+
+const footer = () => `
+  <footer class="footer"><div class="wrap">
+    <div class="cols">
+      <div><div class="brand">Brás<b>Direto</b></div><p style="margin-top:10px;max-width:260px">O marketplace das lojas do Brás para quem compra para revender.</p></div>
+      <div><h4>Para quem compra</h4><a href="#/como-funciona">Como comprar</a><a href="#/como-funciona">Formas de entrega</a><a href="#/como-funciona">Excursões parceiras</a><a href="#/pedidos">Meus pedidos</a></div>
+      <div><h4>Para quem vende</h4><a href="#/vender">Cadastrar loja</a><a href="#/vender">Taxas e repasse</a><a href="#/painel">Central do lojista</a></div>
+      <div><h4>Atendimento</h4><a href="#/">(11) 9 4002-8922</a><a href="#/">atendimento@brasdireto.com.br</a><a href="#/">Seg a sáb · 6h às 18h</a></div>
+    </div>
+    <div class="copy"><span>© 2026 BrásDireto · CNPJ 00.000.000/0001-00 · Demonstração</span><span>Fotos: Unsplash · Lojas e produtos fictícios</span></div>
+  </div></footer>`;
+
+const checkoutHeader = (step) => {
+  const st = ['Pedido', 'Entrega', 'Pagamento'];
+  return `<header class="checkout-header"><div class="wrap row">
+    <a class="logo" href="#/"><span class="logo-mark">${I.logoB()}</span><span>Brás<b>Direto</b></span></a>
+    <div class="stepsbar">${st.map((n, i) => `${i ? '<span class="bar"></span>' : ''}<a class="s ${i + 1 === step ? 'on' : ''} ${i + 1 < step ? 'done' : ''}" ${i + 1 < step ? `href="#/${['carrinho', 'entrega'][i]}"` : ''}><i>${i + 1 < step ? I.check(11) : i + 1}</i><span>${n}</span></a>`).join('')}</div>
+  </div></header>`;
+};
+
+/* ============ Componentes ============ */
+function pcard(p) {
+  const st = store(p.store); const fav = S.favs.includes(p.id);
+  const badge = p.badge ? `<span class="badge ${p.badge === 'Oferta do dia' ? 'offer' : p.badge === 'Novidade' ? 'new' : ''}">${p.badge}</span>` : '';
+  return `<article class="pcard">
+    <a class="media" href="#/p/${p.id}">${badge}${photo(p)}</a>
+    <button class="fav ${fav ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Favoritar">${I.heart(15)}</button>
+    <div class="body">
+      <a class="seller" href="#/loja/${st.id}">${I.verified()} ${st.name}</a>
+      <a href="#/p/${p.id}"><h3>${p.name}</h3></a>
+      <div class="price">${brl(p.tiers[0][1])} <small>/${unitName(p, 1)}</small></div>
+      <div class="tier">${brl(p.tiers[1][1])} acima de ${p.tiers[1][0]} ${unitName(p)}</div>
+      <div class="tags"><span class="tag">Mín. ${minQty(p)} ${unitName(p)}</span><span class="tag">${sizeRange(p)}</span></div>
+      <button class="btn btn-primary btn-block" data-a="quick" data-id="${p.id}">Adicionar ao pedido</button>
+    </div>
+  </article>`;
+}
+
+function scard(s) {
+  const ps = products().filter((p) => p.store === s.id).slice(0, 3);
+  return `<a class="scard" href="#/loja/${s.id}">
+    <div class="shead"><span class="avatar">${s.initials}</span><div><b>${s.name}</b><small>${s.street} · Brás</small></div></div>
+    <div class="sthumbs">${[0, 1, 2].map((i) => `<div style="background:${s.palette[i]}">${ps[i] ? photo(ps[i], 0, 240) : ''}</div>`).join('')}</div>
+    <div class="sfoot"><span>${s.segment}</span><b>Pedido mín. ${brl0(s.min)}</b></div>
+  </a>`;
+}
+
+/* Grade (usada na página do produto e no modal rápido) */
+function gradeState(ctx, p, preset) {
+  const st = S.ui[ctx];
+  if (!st || st.pid !== p.id) {
+    S.ui[ctx] = preset || { pid: p.id, color: p.colors[0].name, grade: Object.fromEntries(p.sizes.map((s) => [s, 0])), img: 0, editKey: null };
+    if (!preset && ctx === 'pdp' && p.id === 'vestido-midi-alcinha') S.ui[ctx].grade = { P: 2, M: 4, G: 3, GG: 1 };
+    if (!preset && ctx !== 'pdp') { const per = Math.ceil(minQty(p) / p.sizes.length); p.sizes.forEach((s) => (S.ui[ctx].grade[s] = per)); }
+  }
+  return S.ui[ctx];
+}
+
+function tiersHTML(p, q) {
+  const ti = tierIdx(p, q);
+  return p.tiers.map(([m, v], i) => { const nx = p.tiers[i + 1]; return `<div class="${i === ti ? 'on' : ''}">${nx ? `${m} a ${nx[0] - 1}` : `${m}+`} ${unitName(p)}<b>${brl(v)}</b></div>`; }).join('');
+}
+function sumHTML(p, g) {
+  const q = qtyOf(g.grade); const u = unitPrice(p, q); const ti = tierIdx(p, q); const nx = p.tiers[ti + 1]; const mn = minQty(p);
+  let hint;
+  if (q < mn) hint = `<div class="hint warn">Faltam ${mn - q} ${unitName(p)} para o mínimo de ${mn}</div>`;
+  else if (nx) hint = `<div class="hint">Adicione ${nx[0] - q} ${unitName(p)} e pague ${brl(nx[1])} cada</div>`;
+  else hint = `<div class="hint">Você está no melhor preço da tabela 🎉</div>`;
+  return `<div class="r"><span>${plural(q, unitName(p, 1), unitName(p))}</span><span>${brl(u)} cada</span></div>
+    <div class="r big"><span>Subtotal</span><b>${brl(q * u)}</b></div>${hint}`;
+}
+function gradeHTML(ctx, p) {
+  const g = gradeState(ctx, p);
+  return `<div class="gradebox">${p.sizes.map((s, i) => `<div class="grow"><span class="sz">${s}</span><span class="stk ${p.stock[i] < 20 ? 'low' : ''}">${p.stock[i]} em estoque${p.stock[i] < 20 ? ' · últimas' : ''}</span>
+      <div class="stepper"><button data-a="step" data-ctx="${ctx}" data-s="${s}" data-d="-1" aria-label="Menos ${s}">${I.minus(14)}</button><input inputmode="numeric" data-in="grade" data-ctx="${ctx}" data-s="${s}" value="${g.grade[s] || 0}" aria-label="Quantidade ${s}"><button data-a="step" data-ctx="${ctx}" data-s="${s}" data-d="1" aria-label="Mais ${s}">${I.plus(14)}</button></div></div>`).join('')}</div>
+    ${p.sizes.length === 1 ? '<div style="height:14px"></div>' : `<div class="gradeactions"><button class="chip" data-a="closed" data-ctx="${ctx}">Grade fechada (1 de cada)</button><button class="chip" data-a="double" data-ctx="${ctx}">+1 de cada</button><button class="chip" data-a="clear" data-ctx="${ctx}">Limpar</button></div>`}`;
+}
+function swatchesHTML(ctx, p) {
+  const g = gradeState(ctx, p);
+  return `<div class="colorname">Cor: <span>${g.color}</span></div><div class="swatches">${p.colors.map((c) => `<button class="swatch ${c.name === g.color ? 'on' : ''}" style="background:${c.hex}" title="${c.name}" data-a="color" data-ctx="${ctx}" data-c="${esc(c.name)}" aria-label="${c.name}"></button>`).join('')}</div>`;
+}
+function refreshGrade(ctx) {
+  const g = S.ui[ctx]; const p = product(g.pid); const q = qtyOf(g.grade);
+  $$(`[data-in=grade][data-ctx=${ctx}]`).forEach((el) => { if (document.activeElement !== el) el.value = g.grade[el.dataset.s] || 0; });
+  const t = $(`#${ctx}-tiers`); if (t) t.innerHTML = tiersHTML(p, q);
+  const sm = $(`#${ctx}-sum`); if (sm) sm.innerHTML = sumHTML(p, g);
+  const bp = $(`#${ctx}-price`); if (bp) bp.innerHTML = `${brl(unitPrice(p, q))} <small>por ${unitName(p, 1)}</small>`;
+  const b = $(`#${ctx}-add`); if (b) { b.disabled = q < minQty(p); b.textContent = q < minQty(p) ? `Mínimo de ${minQty(p)} ${unitName(p)}` : (g.editKey ? 'Salvar alterações' : `Adicionar ao pedido · ${brl(q * unitPrice(p, q))}`); }
+}
+
+function addToCart(ctx) {
+  const g = S.ui[ctx]; const p = product(g.pid); const q = qtyOf(g.grade);
+  if (q < minQty(p)) return;
+  const grade = Object.fromEntries(Object.entries(g.grade).filter(([, v]) => v > 0).map(([k, v]) => [k, +v]));
+  if (g.editKey) {
+    const l = S.cart.find((x) => x.key === g.editKey); if (l) { l.grade = grade; l.color = g.color; }
+    save(); closeModal(); toast('Grade atualizada'); S.ui[ctx] = null; return render();
+  }
+  const ex = S.cart.find((l) => l.pid === p.id && l.color === g.color);
+  if (ex) for (const [k, v] of Object.entries(grade)) ex.grade[k] = (ex.grade[k] || 0) + v;
+  else S.cart.push({ key: uid(), pid: p.id, color: g.color, grade });
+  save(); updateBadge();
+  if (ctx === 'qa') closeModal();
+  toast(`${plural(q, unitName(p, 1), unitName(p))} de ${p.name} no pedido`, ['Ver pedido', '#/carrinho']);
+  S.ui[ctx] = null;
+  if (ctx === 'pdp') { gradeState('pdp', p); const gs = S.ui.pdp; p.sizes.forEach((s) => (gs.grade[s] = 0)); refreshGrade('pdp'); }
+}
+function updateBadge() { const c = $('#ccount'); if (!c) return; const n = cartCount(); c.hidden = !n; c.textContent = n; c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
+
+function quickModal(p, editLine) {
+  S.ui.qa = null;
+  if (editLine) gradeState('qa', p, { pid: p.id, color: editLine.color, grade: { ...Object.fromEntries(p.sizes.map((s) => [s, 0])), ...editLine.grade }, img: 0, editKey: editLine.key });
+  else gradeState('qa', p);
+  const st = store(p.store);
+  openModal(`<div class="mh"><h3>${editLine ? 'Editar grade' : 'Monte sua grade'}</h3><button class="x" data-a="close">${I.x()}</button></div>
+    <div class="mb">
+      <div style="display:grid;grid-template-columns:84px 1fr;gap:14px;margin-bottom:16px;align-items:center">
+        <div style="aspect-ratio:4/5;border-radius:10px;overflow:hidden;position:relative">${photo(p, 0, 240)}</div>
+        <div><div class="seller">${I.verified()} ${st.name}</div><b style="font-size:16px;display:block;margin:4px 0">${p.name}</b><div class="price" id="qa-price"></div></div>
+      </div>
+      <div class="tiers" id="qa-tiers" style="margin-top:0"></div>
+      ${swatchesHTML('qa', p)}
+      <div class="lbl">Grade <span>Mínimo de ${minQty(p)} ${unitName(p)}</span></div>
+      ${gradeHTML('qa', p)}
+      <div class="sumbox" id="qa-sum"></div>
+      <button class="btn btn-primary btn-block" id="qa-add" data-a="add" data-ctx="qa"></button>
+      <a class="link" href="#/p/${p.id}" style="display:block;text-align:center;margin-top:12px;font-size:13px">Ver detalhes do produto</a>
+    </div>`, 520);
+  refreshGrade('qa');
+}
+
+/* ============ Busca com sugestões ============ */
+function closeSuggest() { $('#suggest')?.classList.remove('open'); }
+function suggest(q) {
+  const box = $('#suggest'); if (!box) return;
+  const n = norm(q.trim()); if (n.length < 2) return closeSuggest();
+  const ps = products().filter((p) => norm(`${p.name} ${p.sub} ${store(p.store).name}`).includes(n)).slice(0, 5);
+  const ss = STORES.filter((s) => norm(`${s.name} ${s.street} ${s.segment}`).includes(n)).slice(0, 3);
+  if (!ps.length && !ss.length) { box.innerHTML = `<div class="label">Nada encontrado para “${esc(q)}”</div>`; box.classList.add('open'); return; }
+  box.innerHTML = (ps.length ? `<div class="label">Produtos</div>` + ps.map((p) => `<a href="#/p/${p.id}"><span class="thumb" style="position:relative">${photo(p, 0, 120)}</span><span>${p.name}<small>${store(p.store).name} · a partir de ${brl(p.tiers[p.tiers.length - 1][1])}</small></span></a>`).join('') : '') +
+    (ss.length ? `<div class="label">Lojas</div>` + ss.map((s) => `<a href="#/loja/${s.id}"><span class="avatar" style="width:36px;height:36px;font-size:12px">${s.initials}</span><span>${s.name}<small>${s.street} · ${s.segment}</small></span></a>`).join('') : '');
+  box.classList.add('open'); markCached();
+}
+
+/* ============ Páginas ============ */
+function home() {
+  const best = S.ui.homeCat || 'todos';
+  const list = products().filter((p) => best === 'todos' || p.cats.includes(best)).sort((a, b) => b.sold - a.sold).slice(0, 10);
+  const jeans = product('calca-wide-leg'); const fem = product('vestido-midi-alcinha');
+  return `<div class="page"><div class="wrap">
+    <section class="hero">
+      <div class="hero-main">
+        <div class="hero-rings"><span></span><span></span><span></span><span></span></div>
+        <span class="eyebrow">O marketplace do lojista</span>
+        <h1>O Brás inteiro dentro da sua loja<em>.</em></h1>
+        <p>Milhares de lojas do Brás num só lugar. Compre com preço de revenda, monte a grade do seu jeito e receba na excursão ou em casa.</p>
+        <div class="ctas"><a class="btn btn-white" href="#/busca">Começar a comprar</a><a class="btn btn-outline-light" href="#/vender">Tenho loja no Brás</a></div>
+        <div class="hero-stats"><div><b>4.200+</b>lojas do Brás</div><div><b>180 mil</b>peças à pronta entrega</div><div><b>2 dias</b>para despachar</div></div>
+      </div>
+      <div class="hero-side">
+        <a class="promo has-img" href="#/c/jeans" style="background:#e6ebf4"><div class="sil">${sil('pants', '#4a6aa5')}</div><img src="${img(jeans.photos[1], 600)}" alt=""><span class="kicker" style="color:#2f4a7a">Jeans</span><span class="bottom">A partir de ${brl(36.90)}</span></a>
+        <a class="promo has-img" href="#/c/feminino" style="background:#f1ebe3"><div class="sil">${sil('dress', '#c9a786')}</div><img src="${img(fem.photos[1], 600)}" alt=""><span class="kicker" style="color:#7a5a43">Feminino</span><span class="bottom">Coleção verão</span></a>
+        <a class="deal-card" href="#/ofertas"><div><span class="kicker">Ofertas do dia</span><h3>Preço de fábrica, só hoje</h3></div><div class="timer" id="timer"><span>00</span>:<span>00</span>:<span>00</span></div></a>
+      </div>
+    </section>
+
+    <section class="perks">
+      <div class="perk"><span class="ic">${I.store(17)}</span><div><b>Direto do fornecedor</b><small>Lojas reais do Brás, sem atravessador</small></div></div>
+      <div class="perk"><span class="ic">${I.grid(17)}</span><div><b>Grade aberta</b><small>Escolha quantos de cada tamanho</small></div></div>
+      <div class="perk"><span class="ic">${I.trend(17)}</span><div><b>Mais peças, menor preço</b><small>Desconto por faixa de quantidade</small></div></div>
+      <div class="perk"><span class="ic">${I.truck(17)}</span><div><b>Um frete, várias lojas</b><small>Excursão, transportadora ou retirada</small></div></div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Navegue por categoria</h2><a class="link" href="#/busca">Ver todas</a></div>
+      <div class="cats">${CATEGORIES.map((c) => `<a class="cat" href="#/c/${c.slug}"><div class="circle" style="background:${c.bg}">${sil(c.slug === 'jeans' ? 'pants' : c.slug === 'moda-praia' ? 'bikini' : c.slug === 'acessorios' ? 'bag' : c.icon, c.color)}</div><b>${c.name}</b></a>`).join('')}</div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><div><h2>Mais vendidos para revenda</h2><p>Preço por peça. Quanto mais peças, menor o preço.</p></div>
+        <div class="chips">${[['todos', 'Todos'], ['feminino', 'Feminino'], ['masculino', 'Masculino'], ['jeans', 'Jeans'], ['infantil', 'Infantil'], ['fitness', 'Fitness']].map(([k, n]) => `<button class="chip ${best === k ? 'on' : ''}" data-a="homecat" data-k="${k}">${n}</button>`).join('')}</div></div>
+      <div class="grid" id="bestgrid">${list.map(pcard).join('')}</div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>Lojas em destaque no Brás</h2><a class="link" href="#/lojas">Ver todas as lojas</a></div>
+      <div class="stores">${STORES.slice(0, 4).map(scard).join('')}</div>
+    </section>
+
+    <section class="section how" id="como">
+      <h2>Como funciona</h2>
+      <div class="steps">
+        <div><span class="n">01</span><b>Cadastre sua loja</b><p>Informe o CNPJ ou MEI e libere os preços de revenda.</p></div>
+        <div><span class="n">02</span><b>Monte o pedido</b><p>Compre de várias lojas no mesmo carrinho e escolha a grade de cada peça.</p></div>
+        <div><span class="n">03</span><b>Pague com Pix</b><p>O valor fica protegido até a loja separar e despachar seu pedido.</p></div>
+        <div><span class="n">04</span><b>Receba tudo junto</b><p>Na sua excursão, por transportadora ou retirando no Brás.</p></div>
+      </div>
+    </section>
+
+    <section class="section sell-cta">
+      <div><h2>Tem loja no Brás? Venda para lojistas do Brasil inteiro.</h2><p>Cadastre seus produtos, receba pedidos já pagos e acompanhe tudo pelo painel.</p></div>
+      <a class="btn btn-white" href="#/vender" style="position:relative;z-index:2">Cadastrar minha loja</a>
+    </section>
+  </div></div>`;
+}
+home.mount = () => every(() => { const t = $('#timer'); if (!t) return; const [h, m, s] = untilMidnight(); t.innerHTML = `<span>${h}</span>:<span>${m}</span>:<span>${s}</span>`; }, 1000);
+
+/* Listagem: categoria, busca, ofertas */
+function listing(route) {
+  const key = route.name + (route.params[0] || '') + (route.query.q || '');
+  if (S.ui.fkey !== key) { S.ui.fkey = key; S.ui.f = { cats: route.name === 'cat' ? [route.params[0]] : [], stores: [], min: '', max: '', sort: 'rel', size: '' }; }
+  const f = S.ui.f;
+  let title = 'Todos os produtos'; let sub = 'Direto das lojas do Brás, com preço de revenda';
+  if (route.name === 'cat') { title = cat(route.params[0])?.name || 'Categoria'; sub = `Os mais pedidos em ${title.toLowerCase()} pelos lojistas`; }
+  if (route.name === 'ofertas') { title = 'Ofertas do dia'; sub = 'Preço de fábrica, só hoje. Termina à meia-noite.'; }
+  if (route.query.q) { title = `Resultados para “${esc(route.query.q)}”`; sub = ''; }
+  const sizes = [...new Set(products().flatMap((p) => p.sizes))].filter((s) => ['P', 'M', 'G', 'GG', 'XG', '36', '38', '40', '42', '44', '46', 'Único'].includes(s));
+  return `<div class="page"><div class="wrap">
+    <div class="crumbs"><a href="#/">Início</a> / <span>${route.name === 'cat' ? title : route.name === 'ofertas' ? 'Ofertas do dia' : 'Busca'}</span></div>
+    <div class="listing">
+      <aside class="filters" id="filters">
+        <h4>Categoria</h4>${CATEGORIES.map((c) => `<label class="check"><input type="checkbox" data-in="fcat" value="${c.slug}" ${f.cats.includes(c.slug) ? 'checked' : ''}>${c.name}<small>${products().filter((p) => p.cats.includes(c.slug)).length}</small></label>`).join('')}
+        <h4>Preço por peça</h4><div class="range"><input data-in="fmin" inputmode="decimal" placeholder="Mín." value="${f.min}"><input data-in="fmax" inputmode="decimal" placeholder="Máx." value="${f.max}"></div>
+        <h4>Tamanho</h4><div class="chips">${sizes.map((s) => `<button class="chip ${f.size === s ? 'on' : ''}" data-a="fsize" data-s="${s}" style="height:30px;padding:0 11px">${s}</button>`).join('')}</div>
+        <h4>Loja</h4>${STORES.map((s) => `<label class="check"><input type="checkbox" data-in="fstore" value="${s.id}" ${f.stores.includes(s.id) ? 'checked' : ''}>${s.name}</label>`).join('')}
+        <button class="btn btn-ghost btn-block btn-sm" style="margin-top:16px" data-a="freset">Limpar filtros</button>
+      </aside>
+      <section>
+        <div class="toolbar"><div><h1>${title}</h1>${sub ? `<p class="muted" style="font-size:13.5px;margin-top:4px">${sub}</p>` : ''}</div>
+          <div style="display:flex;gap:8px;align-items:center">${route.name === 'ofertas' ? `<div class="timer" id="timer" style="margin-right:8px"></div>` : ''}<button class="btn btn-ghost btn-sm filter-toggle" data-a="ftoggle">${I.filter(14)} Filtros</button>
+          <select class="select" data-in="fsort" aria-label="Ordenar"><option value="rel">Mais relevantes</option><option value="sold" ${f.sort === 'sold' ? 'selected' : ''}>Mais vendidos</option><option value="low" ${f.sort === 'low' ? 'selected' : ''}>Menor preço</option><option value="high" ${f.sort === 'high' ? 'selected' : ''}>Maior preço</option></select></div></div>
+        <div id="results"></div>
+      </section>
+    </div>
+  </div></div>`;
+}
+function filterResults() {
+  const r = S.route; const f = S.ui.f; const q = norm(r.query.q || '');
+  let ps = products();
+  if (r.name === 'ofertas') ps = ps.filter((p) => p.offer || p.badge);
+  if (q) ps = ps.filter((p) => { const hay = norm(`${p.name} ${p.sub} ${p.fabric} ${store(p.store).name} ${store(p.store).street} ${p.cats.map((c) => cat(c)?.name).join(' ')}`); return q.split(/\s+/).every((w) => hay.includes(w.replace(/s$/, ''))); });
+  if (f.cats.length) ps = ps.filter((p) => p.cats.some((c) => f.cats.includes(c)));
+  if (f.stores.length) ps = ps.filter((p) => f.stores.includes(p.store));
+  if (f.size) ps = ps.filter((p) => p.sizes.includes(f.size));
+  const mn = parseFloat(String(f.min).replace(',', '.')); const mx = parseFloat(String(f.max).replace(',', '.'));
+  if (!isNaN(mn)) ps = ps.filter((p) => p.tiers[0][1] >= mn);
+  if (!isNaN(mx)) ps = ps.filter((p) => p.tiers[0][1] <= mx);
+  if (f.sort === 'low') ps.sort((a, b) => a.tiers[0][1] - b.tiers[0][1]);
+  if (f.sort === 'high') ps.sort((a, b) => b.tiers[0][1] - a.tiers[0][1]);
+  if (f.sort === 'sold') ps.sort((a, b) => b.sold - a.sold);
+  const el = $('#results'); if (!el) return;
+  el.innerHTML = ps.length ? `<p class="muted" style="font-size:13px;margin-bottom:12px">${plural(ps.length, 'produto encontrado', 'produtos encontrados')}</p><div class="grid g4">${ps.map(pcard).join('')}</div>`
+    : `<div class="empty"><div class="ic">${I.search(26)}</div><h3>Nenhum produto encontrado</h3><p>Tente outro termo ou limpe os filtros.</p><button class="btn btn-dark" data-a="freset">Limpar filtros</button></div>`;
+  markCached();
+}
+listing.mount = () => { filterResults(); if (S.route.name === 'ofertas') home.mount(); };
+
+/* Produto */
+function pdp(route) {
+  const p = product(route.params[0]);
+  if (!p) return notFound();
+  const st = store(p.store); const g = gradeState('pdp', p); const c = cat(p.cats[0]);
+  const related = products().filter((x) => x.id !== p.id && (x.store === p.store || x.cats[0] === p.cats[0])).slice(0, 5);
+  const imgs = p.photoData ? [0] : (p.photos?.length ? p.photos.map((_, i) => i) : [0]);
+  return `<div class="page"><div class="wrap">
+    <div class="crumbs"><a href="#/">Início</a> / <a href="#/c/${c.slug}">${c.name}</a> / <a href="#/busca?q=${encodeURIComponent(p.sub)}">${p.sub}</a> / <span>${p.name}</span></div>
+    <div class="pdp">
+      <div class="gallery">
+        <div class="thumbs">${imgs.map((i) => `<button class="${i === g.img ? 'on' : ''}" data-a="pimg" data-i="${i}" aria-label="Foto ${i + 1}">${photo(p, i, 200)}</button>`).join('')}
+          ${p.colors.slice(0, 4 - imgs.length > 0 ? 4 - imgs.length : 0).map((cl) => `<button data-a="color" data-ctx="pdp" data-c="${esc(cl.name)}" style="background:${cl.hex}22;display:grid;place-items:center" aria-label="${cl.name}"><div class="ph" style="background:transparent">${sil(p.icon, cl.hex)}</div></button>`).join('')}
+        </div>
+        <div class="mainimg" data-a="zoom" id="mainimg">${p.ready || p.badge ? `<span class="badge">${p.ready ? 'Pronta entrega' : p.badge}</span>` : ''}${photo(p, g.img, 1100)}</div>
+      </div>
+      <div>
+        <div class="buybox">
+          <a class="seller" href="#/loja/${st.id}">${I.verified()} ${st.name} · ${st.street}</a>
+          <h1>${p.name}</h1>
+          <div class="ref">Ref. ${p.ref} · ${p.fabric} · Fabricação própria</div>
+          <div class="bigprice" id="pdp-price"></div>
+          <div class="tiers" id="pdp-tiers"></div>
+          ${swatchesHTML('pdp', p)}
+          <div class="lbl">Monte sua grade <span>Mínimo de ${minQty(p)} ${unitName(p)}</span></div>
+          ${gradeHTML('pdp', p)}
+          <div class="sumbox" id="pdp-sum"></div>
+          <button class="btn btn-primary btn-block" id="pdp-add" data-a="add" data-ctx="pdp" style="height:48px"></button>
+          <button class="btn btn-ghost btn-block" style="margin-top:10px" data-a="chat" data-store="${st.id}" data-pid="${p.id}">${I.chat(16)} Conversar com a loja</button>
+        </div>
+        <div class="trust">
+          <div>${I.shield(18)}<span><b>Pagamento protegido</b>Liberado à loja após o envio</span></div>
+          <div>${I.truck(18)}<span><b>Envio em até 2 dias úteis</b>Excursão, transportadora ou retirada</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="pdp-lower">
+      <div class="card details"><h3>Detalhes do produto</h3>
+        <div class="spec"><div><span>Composição</span><b>${p.fabric}</b></div><div><span>Comprimento</span><b>${p.length || '—'}</b></div><div><span>Tamanhos</span><b>${p.sizes.join(', ')}</b></div><div><span>Embalagem</span><b>Individual</b></div><div><span>Referência</span><b>${p.ref}</b></div><div><span>Vendidos</span><b>${p.sold.toLocaleString('pt-BR')} ${unitName(p)}</b></div></div>
+        <p>${p.desc}</p>
+      </div>
+      <div class="card storebox">
+        <div class="shead"><span class="avatar">${st.initials}</span><div><b>${st.name}</b><small>${st.street}, ${st.number} · Brás</small></div></div>
+        <div class="kv"><div>Pedido mínimo<b>${brl0(st.min)}</b></div><div>Responde em<b>${st.response}</b></div><div>Avaliação<b>${I.star(12)} ${st.rating.toFixed(1)}</b></div><div>Desde<b>${st.since}</b></div></div>
+        <a class="btn btn-ghost btn-block" href="#/loja/${st.id}">Ver loja</a>
+      </div>
+    </div>
+    ${related.length ? `<section class="section"><div class="section-head"><h2>Combine no mesmo pedido</h2></div><div class="grid">${related.map(pcard).join('')}</div></section>` : ''}
+  </div></div>`;
+}
+pdp.mount = () => refreshGrade('pdp');
+
+/* Loja */
+function storePage(route) {
+  const st = store(route.params[0]); if (!st) return notFound();
+  const ps = products().filter((p) => p.store === st.id);
+  return `<div class="page"><div class="wrap">
+    <div class="crumbs"><a href="#/">Início</a> / <a href="#/lojas">Lojas</a> / <span>${st.name}</span></div>
+    <section class="storehero">
+      <div class="cover"><div class="ph" style="background:#1f2328"><img src="${img(st.cover, 1400)}" alt="" loading="lazy"></div></div>
+      <div class="info">
+        <span class="avatar lg">${st.initials}</span>
+        <div><h1>${st.name}<span class="verified">${I.verified(12)} Loja verificada</span></h1>
+          <div class="meta"><span>${I.pin(13)} ${st.street}, ${st.number} · Brás</span><span>${I.star(13)} <b>${st.rating.toFixed(1)}</b> (${st.sales.toLocaleString('pt-BR')} pedidos)</span><span>Pedido mín. <b>${brl0(st.min)}</b></span><span>Responde em <b>${st.response}</b></span></div></div>
+        <div class="actions"><button class="btn btn-ghost" data-a="chat" data-store="${st.id}">${I.chat(16)} Conversar</button><button class="btn btn-dark" data-a="follow">Seguir loja</button></div>
+      </div>
+    </section>
+    <p class="muted" style="margin:18px 2px 0;max-width:720px">${st.about}</p>
+    <section class="section" style="margin-top:24px"><div class="section-head"><h2>Produtos da loja</h2><span class="muted" style="font-size:13px">${plural(ps.length, 'produto', 'produtos')}</span></div>
+      ${ps.length ? `<div class="grid">${ps.map(pcard).join('')}</div>` : `<div class="empty"><h3>Sem produtos ativos</h3></div>`}</section>
+  </div></div>`;
+}
+function storesPage() {
+  return `<div class="page"><div class="wrap">
+    <div class="pagehead"><div><h1>Lojas do Brás</h1><p>Lojas verificadas, com endereço físico no Brás e pedido mínimo por loja.</p></div></div>
+    <div class="stores">${STORES.map(scard).join('')}</div>
+  </div></div>`;
+}
+
+/* Carrinho */
+function cartPage() {
+  const T = cartTotals();
+  if (!T.gs.length) return `${checkoutHeader(1)}<div class="page"><div class="wrap"><div class="empty" style="max-width:560px;margin:30px auto"><div class="ic">${I.bag(26)}</div><h3>Seu pedido está vazio</h3><p>Explore as lojas do Brás e monte sua grade.</p><a class="btn btn-primary" href="#/busca">Começar a comprar</a></div></div></div>`;
+  return `${checkoutHeader(1)}<div class="page"><div class="wrap">
+    <div class="pagehead"><div><h1>Meu pedido</h1><p>${plural(T.gs.length, 'loja', 'lojas')} · ${plural(T.pcs, 'peça', 'peças')} · cada loja tem o seu pedido mínimo</p></div><a class="link" href="#/busca">Continuar comprando</a></div>
+    <div class="cartgrid">
+      <div>${T.gs.map((g) => `
+        <div class="storeblock">
+          <div class="sb-head"><a class="shead" href="#/loja/${g.store.id}"><span class="avatar">${g.store.initials}</span><div><b>${g.store.name}</b><small>${g.store.street} · Brás</small></div></a><div class="sub">Subtotal da loja<b>${brl(g.total)}</b></div></div>
+          ${g.lines.map((l) => `<div class="line">
+            <a class="thumb" href="#/p/${l.p.id}">${photo(l.p, 0, 200)}</a>
+            <div><h4>${l.p.name}</h4><div class="var">${l.color}</div><div class="grd">Grade: ${gradeText(l.grade)}</div>
+              <div class="ops"><button data-a="editline" data-k="${l.key}">Editar grade</button><button class="rm" data-a="rmline" data-k="${l.key}">Remover</button></div></div>
+            <div class="amt">${l.q} × ${brl(l.u)}<b>${brl(l.total)}</b>${tierIdx(l.p, l.q) > 0 ? `<span class="green" style="font-weight:600">preço de faixa</span>` : ''}</div>
+          </div>`).join('')}
+          <div class="minbar ${g.short ? 'short' : ''}"><div class="t"><span class="${g.short ? 'red' : 'green'}">${g.short ? `Faltam ${brl(g.short)} para fechar com esta loja` : 'Pedido mínimo atingido'}</span><span>Mínimo ${brl0(g.min)}</span></div><div class="progress"><i style="width:${Math.min(100, (g.total / g.min) * 100)}%"></i></div>
+            ${g.short ? `<a class="link" style="font-size:12.5px;display:inline-block;margin-top:8px" href="#/loja/${g.store.id}">Completar com produtos da ${g.store.name} →</a>` : ''}</div>
+        </div>`).join('')}
+      </div>
+      <aside class="side">
+        ${deliveryPanel()}
+        ${summaryPanel(T, 'Continuar para entrega', 'go-entrega')}
+      </aside>
+    </div>
+  </div></div>`;
+}
+function deliveryPanel() {
+  return `<div class="panel"><h3>Como você quer receber?</h3><p>Todas as lojas entregam juntas, num só volume.</p>
+    ${DELIVERY.map((d) => `<div class="opt ${S.delivery === d.id ? 'on' : ''}" data-a="deliv" data-id="${d.id}" role="radio" aria-checked="${S.delivery === d.id}" tabindex="0"><span class="radio"></span><div class="grow-1"><div class="t"><span>${d.name}</span><span>${d.price ? brl(d.price) : 'Grátis'}</span></div><small>${d.desc}</small></div></div>`).join('')}</div>`;
+}
+function summaryPanel(T, cta, action) {
+  return `<div class="panel"><h3 style="margin-bottom:12px">Resumo</h3>
+    <div class="sumrow"><span>Produtos (${plural(T.pcs, 'peça', 'peças')})</span><b>${brl(T.sub)}</b></div>
+    <div class="sumrow"><span>Entrega</span><b>${T.ship ? brl(T.ship) : 'Grátis'}</b></div>
+    <div class="sumrow total"><span>Total</span><b>${brl(T.total)}</b></div>
+    ${T.short.length ? `<div class="alert err">Complete o mínimo de: ${T.short.map((g) => `${g.store.name} (faltam ${brl(g.short)})`).join(', ')}</div>` : `<div class="alert ok">Todas as lojas atingiram o pedido mínimo ✓</div>`}
+    <button class="btn btn-primary btn-block" data-a="${action}" ${T.short.length ? 'disabled' : ''} style="height:48px">${cta}</button>
+    ${T.short.length ? `<button class="btn btn-ghost btn-block btn-sm" style="margin-top:8px" data-a="dropshort">Remover lojas abaixo do mínimo</button>` : ''}
+    <div class="note">${I.shield(14)} O pagamento só vai para as lojas depois do envio.</div></div>`;
+}
+
+/* Entrega */
+function shipPage() {
+  const T = cartTotals(); if (!T.gs.length || T.short.length) { location.hash = '#/carrinho'; return ''; }
+  const sh = S.ship; const u = S.user || {};
+  const d = S.delivery;
+  return `${checkoutHeader(2)}<div class="page"><div class="wrap">
+    <div class="pagehead"><div><h1>Entrega</h1><p>Confirme os dados da sua loja e onde quer receber.</p></div><a class="link" href="#/carrinho">${I.back(14)} Voltar ao pedido</a></div>
+    <div class="cartgrid">
+      <form class="panel" data-form="ship" novalidate style="padding:22px">
+        <h3>Dados da sua loja</h3><p style="margin-bottom:16px">Usamos para emitir a nota e identificar o volume.</p>
+        <div class="fields2">
+          ${field('store', 'Nome da loja', sh.store || u.store || '', 'Ex.: Boutique Flor de Lis', true)}
+          ${field('doc', 'CNPJ ou MEI', sh.doc || u.doc || '', '00.000.000/0000-00', true, 'data-mask="cnpj"')}
+          ${field('name', 'Seu nome', sh.name || u.name || '', 'Nome do responsável', true)}
+          ${field('phone', 'WhatsApp', sh.phone || u.phone || '', '(00) 0 0000-0000', true, 'data-mask="phone"')}
+        </div>
+        <h3 style="margin-top:8px">${DELIVERY.find((x) => x.id === d).name}</h3><p style="margin-bottom:16px">${DELIVERY.find((x) => x.id === d).desc}</p>
+        ${d === 'excursao' ? `<div class="fields2">
+            <div class="field"><label for="f-exc">Excursão</label><select id="f-exc" name="exc">${EXCURSIONS.map((e) => `<option ${sh.exc === e ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
+            ${field('guide', 'Nome do guia', sh.guide || '', 'Ex.: Seu Carlos', true)}
+            ${field('seat', 'Vaga / poltrona', sh.seat || '', 'Ex.: 23', true)}
+            <div class="field"><label for="f-day">Dia da viagem</label><select id="f-day" name="day">${['Terça', 'Quinta', 'Sábado'].map((x) => `<option ${sh.day === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+          </div>`
+        : d === 'transportadora' ? `<div class="fields3">${field('cep', 'CEP', sh.cep || '', '00000-000', true, 'data-mask="cep"')}${field('uf', 'UF', sh.uf || '', 'SP', true, 'maxlength="2"')}${field('num', 'Número', sh.num || '', '123', true)}</div>${field('addr', 'Endereço', sh.addr || '', 'Rua, bairro e cidade', true)}`
+        : `<div class="alert info" style="margin-top:0">${I.pin(14)} Ponto BrásDireto · Rua Oriente, 300 · Brás · Seg a sáb, 6h às 16h. Leve o número do pedido.</div>${field('pickup', 'Quem vai retirar?', sh.pickup || '', 'Nome completo', true)}`}
+        ${field('obs', 'Observações (opcional)', sh.obs || '', 'Ex.: separar por loja, nota fiscal no volume…')}
+        <button class="btn btn-primary btn-block" style="height:48px;margin-top:6px" type="submit">Ir para o pagamento ${I.arrow(16)}</button>
+      </form>
+      <aside class="side">
+        <div class="panel"><h3 style="margin-bottom:12px">Seu pedido</h3>
+          ${T.gs.map((g) => `<div class="sumrow"><span>${g.store.name} <small class="muted">· ${g.pcs} pç</small></span><b>${brl(g.total)}</b></div>`).join('')}
+          <div class="sumrow"><span>Entrega · ${DELIVERY.find((x) => x.id === d).name}</span><b>${T.ship ? brl(T.ship) : 'Grátis'}</b></div>
+          <div class="sumrow total"><span>Total</span><b>${brl(T.total)}</b></div>
+          <a class="link" href="#/carrinho" style="font-size:13px;display:block;margin-top:10px">Trocar forma de entrega</a>
+        </div>
+      </aside>
+    </div>
+  </div></div>`;
+}
+const field = (n, label, v, ph, req, attrs = '') => `<div class="field"><label for="f-${n}">${label}</label><input id="f-${n}" name="${n}" value="${esc(v)}" placeholder="${ph}" ${req ? 'required' : ''} ${attrs}><span class="err-msg">Preencha este campo</span></div>`;
+
+/* Pagamento */
+function payPage() {
+  const T = cartTotals(); if (!T.gs.length || T.short.length) { location.hash = '#/carrinho'; return ''; }
+  if (!S.ui.pix || S.ui.pix.total !== T.total) S.ui.pix = { total: T.total, exp: Date.now() + 30 * 60 * 1000, code: pixCode(T.total) };
+  return `${checkoutHeader(3)}<div class="page"><div class="wrap">
+    <div class="pagehead"><div><h1>Pagamento via Pix</h1><p>O valor fica protegido e só é repassado às lojas depois do envio.</p></div><a class="link" href="#/entrega">${I.back(14)} Voltar</a></div>
+    <div class="cartgrid">
+      <div class="panel" style="padding:26px">
+        <div class="pix">
+          <div class="qr"><canvas id="qr" width="290" height="290"></canvas><span class="logo-in">${I.pix(26)}</span></div>
+          <div>
+            <div class="muted" style="font-size:13px">Valor a pagar</div>
+            <div style="font-size:34px;font-weight:800;letter-spacing:-.03em">${brl(T.total)}</div>
+            <div style="font-size:13px;margin-top:4px">Expira em <span class="countdown" id="pixcd">30:00</span></div>
+            <div class="pixcode"><input readonly value="${S.ui.pix.code}" id="pixcode" aria-label="Pix copia e cola"><button data-a="copypix">${I.copy(14)} Copiar</button></div>
+            <ol><li>Abra o app do seu banco e escolha <b>Pix</b></li><li>Escaneie o QR Code ou use o <b>copia e cola</b></li><li>Confirme o pagamento. A gente avisa as lojas na hora.</li></ol>
+            <div class="waiting" style="margin-top:18px" id="pixwait"><span class="dot-pulse"></span> Aguardando pagamento…</div>
+            <button class="btn btn-dark" style="margin-top:16px" data-a="simpay" id="simpay">${I.pix(16)} Simular pagamento aprovado</button>
+          </div>
+        </div>
+      </div>
+      <aside class="side">${summaryPanelLite(T)}</aside>
+    </div>
+  </div></div>`;
+}
+const summaryPanelLite = (T) => `<div class="panel"><h3 style="margin-bottom:12px">Resumo</h3>${T.gs.map((g) => `<div class="sumrow"><span>${g.store.name}</span><b>${brl(g.total)}</b></div>`).join('')}<div class="sumrow"><span>Entrega</span><b>${T.ship ? brl(T.ship) : 'Grátis'}</b></div><div class="sumrow total"><span>Total</span><b>${brl(T.total)}</b></div><div class="note">${I.shield(14)} Pagamento protegido BrásDireto</div></div>`;
+payPage.mount = () => {
+  drawQR($('#qr'), S.ui.pix.code);
+  every(() => { const el = $('#pixcd'); if (!el) return; const s = Math.max(0, Math.floor((S.ui.pix.exp - Date.now()) / 1000)); el.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }, 1000);
+};
+function pixCode(total) {
+  const v = total.toFixed(2);
+  return `00020126580014br.gov.bcb.pix0136brasdireto-${uid()}-demo52040000530398654${String(v.length).padStart(2, '0')}${v}5802BR5910BRASDIRETO6009SAO PAULO62070503***6304${Math.floor(Math.random() * 65535).toString(16).toUpperCase().padStart(4, '0')}`;
+}
+function drawQR(cv, text) {
+  if (!cv) return; const N = 33; const ctx = cv.getContext('2d'); const m = cv.width / N;
+  let h = 2166136261; for (const ch of text) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const rnd = () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return (h >>> 0) / 4294967296; };
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.fillStyle = '#0d1117';
+  const finder = (x, y) => { ctx.fillRect(x * m, y * m, 7 * m, 7 * m); ctx.fillStyle = '#fff'; ctx.fillRect((x + 1) * m, (y + 1) * m, 5 * m, 5 * m); ctx.fillStyle = '#0d1117'; ctx.fillRect((x + 2) * m, (y + 2) * m, 3 * m, 3 * m); };
+  const inF = (x, y) => (x < 8 && y < 8) || (x > N - 9 && y < 8) || (x < 8 && y > N - 9);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (inF(x, y)) continue; if (x === 6 || y === 6) { if ((x + y) % 2 === 0) ctx.fillRect(x * m, y * m, m, m); continue; } if (rnd() > 0.52) ctx.fillRect(x * m, y * m, m, m); }
+  finder(0, 0); finder(N - 7, 0); finder(0, N - 7);
+}
+
+/* Sucesso + pedidos */
+function orderStatus(o) {
+  const mins = (Date.now() - o.at) / 60000;
+  return mins < 1 ? 0 : mins < 3 ? 1 : mins < 6 ? 2 : 3;
+}
+const STEPS = [['Pagamento confirmado', 'Valor protegido pelo BrásDireto'], ['Lojas separando', 'Cada loja separa a sua parte do pedido'], ['Consolidado no Brás', 'Volumes reunidos no ponto BrásDireto'], ['Despachado', 'A caminho da sua excursão, transportadora ou retirada']];
+const timelineHTML = (o) => { const s = orderStatus(o); return `<div class="timeline">${STEPS.map(([t, d], i) => `<div class="tl ${i < s ? 'done' : i === s ? (s === 3 ? 'done' : 'now') : ''}"><i>${i <= s ? I.check(11) : ''}</i><div><b>${t}</b><small>${d}</small></div></div>`).join('')}</div>`; };
+function successPage(route) {
+  const o = S.orders.find((x) => String(x.id) === route.params[0]); if (!o) return notFound();
+  return `${checkoutHeader(4)}<div class="page"><div class="wrap">
+    <div class="success">
+      <div class="check-big">${I.check(40)}</div>
+      <h1>Pedido #${o.id} confirmado!</h1>
+      <p>Recebemos seu Pix de <b>${brl(o.total)}</b>. ${plural(o.stores.length, 'loja já foi avisada', 'lojas já foram avisadas')} e vão separar suas peças.</p>
+      <div class="panel" style="text-align:left;margin-bottom:14px"><h3 style="margin-bottom:16px">Acompanhe seu pedido</h3>${timelineHTML(o)}</div>
+      <div class="panel" style="text-align:left"><h3 style="margin-bottom:10px">Entrega</h3><p class="muted" style="font-size:14px">${o.deliveryText}</p></div>
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:22px;flex-wrap:wrap"><a class="btn btn-dark" href="#/pedidos">Ver meus pedidos</a><a class="btn btn-ghost" href="#/">Voltar às compras</a></div>
+    </div>
+  </div></div><canvas class="confetti" id="confetti"></canvas>`;
+}
+successPage.mount = () => confetti();
+function ordersPage() {
+  if (!S.orders.length) return `<div class="page"><div class="wrap"><div class="pagehead"><div><h1>Meus pedidos</h1></div></div><div class="empty"><div class="ic">${I.box(26)}</div><h3>Você ainda não fez pedidos</h3><p>Monte seu primeiro pedido com várias lojas do Brás.</p><a class="btn btn-primary" href="#/busca">Começar a comprar</a></div></div></div>`;
+  return `<div class="page"><div class="wrap">
+    <div class="pagehead"><div><h1>Meus pedidos</h1><p>${S.user ? `Olá, ${esc(S.user.name.split(' ')[0])}! ` : ''}Acompanhe a separação e o envio de cada pedido.</p></div>${S.user ? `<button class="link" data-a="logout">Sair da conta</button>` : ''}</div>
+    <div class="olist">${S.orders.slice().reverse().map((o) => { const s = orderStatus(o); return `<div class="oitem">
+      <div class="top"><div><b>Pedido #${o.id}</b> <span class="muted" style="font-size:13px">· ${new Date(o.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span></div><span class="status ${['pago', 'separando', 'separando', 'enviado'][s]}">${STEPS[s][0]}</span></div>
+      <div class="stores-mini">${o.stores.map((x) => `<span><b>${x.name}</b> · ${x.pcs} pç · ${brl(x.total)}</span>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:20px;margin-top:16px;align-items:end">${timelineHTML(o)}<div style="text-align:right"><div class="muted" style="font-size:12px">Total</div><b style="font-size:20px">${brl(o.total)}</b><div class="muted" style="font-size:12px">${o.delivery}</div></div></div>
+    </div>`; }).join('')}</div>
+  </div></div>`;
+}
+ordersPage.mount = () => later(() => S.route.name === 'pedidos' && render(), 30000);
+
+function confetti() {
+  const cv = $('#confetti'); if (!cv || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const ctx = cv.getContext('2d'); cv.width = innerWidth; cv.height = innerHeight;
+  const cols = ['#1d4ed8', '#8fb0ff', '#15803d', '#f5a524', '#e11d48', '#0d1117'];
+  const ps = Array.from({ length: 160 }, () => ({ x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight / 3, vx: (Math.random() - .5) * 14, vy: Math.random() * -14 - 4, s: Math.random() * 6 + 4, c: cols[Math.floor(Math.random() * cols.length)], r: Math.random() * 6, vr: (Math.random() - .5) * .3 }));
+  let f = 0;
+  (function tick() { ctx.clearRect(0, 0, cv.width, cv.height); ps.forEach((p) => { p.vy += .35; p.x += p.vx; p.y += p.vy; p.vx *= .99; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); }); if (++f < 180 && document.body.contains(cv)) requestAnimationFrame(tick); else ctx.clearRect(0, 0, cv.width, cv.height); })();
+}
+
+/* Entrar */
+function authPage() {
+  const tab = S.ui.authTab || 'login';
+  return `<div class="page"><div class="wrap">
+    <div class="auth">
+      <div class="art"><div class="hero-rings"><span></span><span></span><span></span><span></span></div>
+        <div><span class="logo"><span class="logo-mark" style="background:#fff">${I.logoB().replace('#fff', '#0d1117')}</span><span>Brás<b style="color:#8fb0ff">Direto</b></span></span>
+          <h2 style="margin-top:40px">Preço de revenda liberado para a sua loja.</h2><p>Cadastro gratuito para lojistas com CNPJ ou MEI.</p></div>
+        <ul><li>${I.check(16)} Compre de várias lojas no mesmo carrinho</li><li>${I.check(16)} Grade aberta e desconto por quantidade</li><li>${I.check(16)} Pix protegido até o envio</li><li>${I.check(16)} Entrega na excursão sem custo</li></ul>
+      </div>
+      <div class="form">
+        <div class="tabs"><button class="${tab === 'login' ? 'on' : ''}" data-a="authtab" data-t="login">Entrar</button><button class="${tab === 'signup' ? 'on' : ''}" data-a="authtab" data-t="signup">Criar conta</button></div>
+        ${tab === 'login' ? `<h1>Bem-vindo de volta</h1><p>Entre para ver seus pedidos e preços de revenda.</p>
+          <form data-form="login" novalidate>${field('email', 'E-mail', '', 'voce@sualoja.com.br', true, 'type="email" autocomplete="email"')}${field('pass', 'Senha', '', '••••••••', true, 'type="password" autocomplete="current-password"')}
+          <button class="btn btn-primary btn-block" style="height:48px">Entrar</button>
+          <button type="button" class="btn btn-ghost btn-block" style="margin-top:10px" data-a="demologin">Entrar com conta de demonstração</button></form>`
+        : `<h1>Cadastre sua loja</h1><p>Leva menos de 1 minuto.</p>
+          <form data-form="signup" novalidate>${field('store', 'Nome da loja', '', 'Ex.: Boutique Flor de Lis', true)}${field('doc', 'CNPJ ou MEI', '', '00.000.000/0000-00', true, 'data-mask="cnpj"')}
+          <div class="fields2">${field('name', 'Seu nome', '', 'Nome completo', true)}${field('phone', 'WhatsApp', '', '(00) 0 0000-0000', true, 'data-mask="phone"')}</div>
+          ${field('email', 'E-mail', '', 'voce@sualoja.com.br', true, 'type="email"')}
+          <button class="btn btn-primary btn-block" style="height:48px">Criar conta grátis</button></form>`}
+      </div>
+    </div>
+  </div></div>`;
+}
+
+/* Vender */
+function sellPage() {
+  return `<div class="page"><div class="wrap">
+    <section class="sellhero"><div class="hero-rings"><span></span><span></span><span></span><span></span></div>
+      <div style="position:relative;z-index:2"><span class="eyebrow" style="display:inline-flex;border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:5px 12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#cfd5dc;margin-bottom:18px">Para lojas do Brás</span>
+        <h1>Sua loja aberta para o Brasil inteiro<em>.</em></h1>
+        <p>Receba pedidos de lojistas de todo o país, já pagos via Pix. Você separa, a gente cuida da consolidação e da entrega na excursão.</p>
+        <div class="ctas" style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-white" href="#vform" data-a="scroll" data-t="vform">Cadastrar minha loja</a><a class="btn btn-outline-light" href="#/painel">Ver painel de exemplo</a></div></div>
+      <div class="sellnums" style="position:relative;z-index:2"><div><b>38 mil</b><small>lojistas compradores</small></div><div><b>R$ 503</b><small>ticket médio por pedido</small></div><div><b>27 UFs</b><small>atendidas por excursão</small></div><div><b>D+2</b><small>repasse após envio</small></div></div>
+    </section>
+    <section class="section"><div class="section-head"><h2>Tudo que sua loja precisa para vender no atacado online</h2></div>
+      <div class="feats">
+        <div class="feat"><span class="ic">${I.cash(18)}</span><b>Pedido já pago</b><p>O comprador paga no Pix antes. Você só separa o que já está garantido.</p></div>
+        <div class="feat"><span class="ic">${I.grid(18)}</span><b>Grade e faixas de preço</b><p>Defina mínimo, grade aberta ou fechada e preço por faixa de quantidade.</p></div>
+        <div class="feat"><span class="ic">${I.bus(18)}</span><b>Logística das excursões</b><p>Recolhemos na sua loja e entregamos no ônibus certo. Sem dor de cabeça.</p></div>
+        <div class="feat"><span class="ic">${I.chat(18)}</span><b>Chat com o comprador</b><p>Tire dúvidas, negocie reposição e fidelize lojistas pelo painel.</p></div>
+        <div class="feat"><span class="ic">${I.trend(18)}</span><b>Painel de vendas</b><p>Pedidos, estoque por tamanho, mais vendidos e alertas de reposição.</p></div>
+        <div class="feat"><span class="ic">${I.shield(18)}</span><b>Selo de loja verificada</b><p>Endereço físico conferido. Mais confiança, mais conversão.</p></div>
+      </div></section>
+    <section class="section"><div class="section-head"><h2>Taxas simples, sem mensalidade surpresa</h2></div>
+      <div class="pricing">
+        <div class="plan"><h3>Essencial</h3><div class="p">12% <small>por venda</small></div><p class="muted">Para começar a vender online sem custo fixo.</p><ul><li>${I.check(15)} Até 50 produtos ativos</li><li>${I.check(15)} Repasse D+2 após envio</li><li>${I.check(15)} Chat com compradores</li></ul><a class="btn btn-ghost btn-block" href="#vform" data-a="scroll" data-t="vform">Começar grátis</a></div>
+        <div class="plan hl"><h3>Profissional</h3><div class="p">8% <small>+ R$ 149/mês</small></div><p class="muted">Para lojas com alto giro e várias coleções.</p><ul><li>${I.check(15)} Produtos ilimitados</li><li>${I.check(15)} Destaque na busca e nas Ofertas do dia</li><li>${I.check(15)} Repasse D+1 e relatórios avançados</li></ul><a class="btn btn-primary btn-block" href="#vform" data-a="scroll" data-t="vform">Quero o Profissional</a></div>
+      </div></section>
+    <section class="section" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;align-items:start">
+      <div class="faq"><h2 style="font-size:23px;margin-bottom:16px">Perguntas frequentes</h2>
+        <details open><summary>Quando recebo o dinheiro?</summary><p>O valor fica protegido e é repassado na sua conta Pix em até 2 dias úteis após a confirmação do envio.</p></details>
+        <details><summary>Preciso ter CNPJ?</summary><p>Sim. Aceitamos CNPJ ou MEI, e conferimos o endereço físico da loja no Brás.</p></details>
+        <details><summary>Quem leva o pedido até a excursão?</summary><p>Nossa equipe recolhe na sua loja e consolida com as outras lojas do mesmo pedido.</p></details>
+        <details><summary>Posso definir pedido mínimo?</summary><p>Pode. Você define o mínimo por loja e o mínimo de peças por produto.</p></details>
+      </div>
+      <form class="panel" id="vform" data-form="seller" novalidate style="padding:24px"><h3>Cadastre sua loja</h3><p>Nossa equipe valida em até 24h.</p>
+        ${field('store', 'Nome da loja', '', 'Ex.: Casa Lume Moda', true)}
+        <div class="fields2">${field('doc', 'CNPJ', '', '00.000.000/0000-00', true, 'data-mask="cnpj"')}${field('phone', 'WhatsApp', '', '(11) 9 0000-0000', true, 'data-mask="phone"')}</div>
+        <div class="fields2">${field('street', 'Rua no Brás', '', 'Ex.: Rua Oriente', true)}<div class="field"><label for="f-seg">Segmento</label><select id="f-seg" name="seg">${CATEGORIES.map((c) => `<option>${c.name}</option>`).join('')}</select></div></div>
+        <button class="btn btn-primary btn-block" style="height:48px">Enviar cadastro</button>
+      </form>
+    </section>
+  </div></div>`;
+}
+
+function howPage() {
+  const how = home().match(/<section class="section how"[\s\S]*?<\/section>/)[0].replace('section how', 'how');
+  return `<div class="page"><div class="wrap">${how}
+  <section class="section"><div class="section-head"><h2>Formas de entrega</h2></div><div class="feats">${DELIVERY.map((d) => `<div class="feat"><span class="ic">${d.id === 'excursao' ? I.bus(18) : d.id === 'transportadora' ? I.truck(18) : I.store(18)}</span><b>${d.name} · ${d.price ? brl(d.price) : 'Grátis'}</b><p>${d.desc}</p></div>`).join('')}</div></section>
+  <section class="section"><div class="section-head"><h2>Excursões parceiras</h2></div><div class="chips">${EXCURSIONS.slice(0, -1).map((e) => `<span class="chip">${I.bus(14)} ${e}</span>`).join('')}</div></section></div></div>`;
+}
+
+function notFound() { return `<div class="page"><div class="wrap"><div class="empty" style="max-width:560px;margin:30px auto"><div class="ic">${I.search(26)}</div><h3>Página não encontrada</h3><p>O link pode ter mudado.</p><a class="btn btn-dark" href="#/">Voltar ao início</a></div></div></div>`; }
+
+/* ============ Drawer (mini carrinho) ============ */
+function renderDrawer() {
+  const T = cartTotals();
+  $('#drawer').innerHTML = `<div class="dh"><h3>Meu pedido <span class="muted" style="font-weight:500;font-size:14px">· ${plural(T.pcs, 'peça', 'peças')}</span></h3><button class="x" data-a="closedrawer" aria-label="Fechar">${I.x()}</button></div>
+    <div class="db">${T.gs.length ? T.gs.map((g) => `<div class="grp">${g.store.name} ${g.short ? `<span class="red" style="text-transform:none;letter-spacing:0">· faltam ${brl(g.short)}</span>` : `<span class="green" style="text-transform:none;letter-spacing:0">· mínimo ok</span>`}</div>
+      ${g.lines.map((l) => `<div class="mini"><div class="thumb">${photo(l.p, 0, 160)}</div><div><b>${l.p.name}</b><small>${l.color} · ${gradeText(l.grade)}</small></div><div style="text-align:right"><b>${brl(l.total)}</b><button class="link" style="font-size:12px;color:var(--red)" data-a="rmline" data-k="${l.key}">Remover</button></div></div>`).join('')}`).join('')
+      : `<div class="empty" style="border:0;padding:60px 0"><div class="ic">${I.bag(26)}</div><h3>Seu pedido está vazio</h3><p>Adicione peças de várias lojas.</p></div>`}</div>
+    ${T.gs.length ? `<div class="df"><div class="sumrow" style="font-size:15px"><span>Subtotal</span><b>${brl(T.sub)}</b></div><a class="btn btn-primary btn-block" href="#/carrinho" data-a="closedrawer" style="margin-top:10px">Ver pedido e entrega</a></div>` : ''}`;
+  markCached();
+}
+
+/* ============ Chat ============ */
+function chatModal(stId, pid) {
+  const st = store(stId); const p = pid ? product(pid) : null;
+  S.ui.chat = { st, msgs: [['them', `Olá! Aqui é a ${st.name} 👋 Como posso ajudar?`]] };
+  openModal(`<div class="mh"><div class="shead"><span class="avatar">${st.initials}</span><div><b>${st.name}</b><small class="green">● Online · responde ${st.response}</small></div></div><button class="x" data-a="close">${I.x()}</button></div>
+    <div class="chatbox"><div class="chatmsgs" id="chatmsgs"></div>
+    <div class="quick">${(p ? [`Tem ${p.sizes[p.sizes.length - 1]} em estoque?`, 'Qual o prazo de envio?', 'Faz desconto acima de 60?'] : ['Qual o prazo de envio?', 'Entrega na excursão?', 'Tem catálogo novo?']).map((q) => `<button data-a="quickmsg">${q}</button>`).join('')}</div>
+    <form class="chatin" data-form="chat"><input name="m" placeholder="Escreva sua mensagem…" autocomplete="off"><button class="btn btn-primary" style="height:42px;padding:0 14px" aria-label="Enviar">${I.send(16)}</button></form></div>`, 460);
+  drawChat();
+}
+function drawChat() { const el = $('#chatmsgs'); if (!el) return; el.innerHTML = S.ui.chat.msgs.map(([w, t]) => `<div class="msg ${w === 'me' ? 'me' : ''}">${t === '…' ? '<span class="typing"><i></i><i></i><i></i></span>' : esc(t)}</div>`).join(''); el.scrollTop = el.scrollHeight; }
+function botReply(t) {
+  const n = norm(t);
+  if (/prazo|envio|despach|quando/.test(n)) return 'Separamos em até 1 dia útil e despachamos em até 2 dias úteis 📦';
+  if (/estoque|tem |tamanho|gg|cor/.test(n)) return 'Temos sim! O estoque no site está atualizado agora. Pode montar a grade tranquilo.';
+  if (/desconto|preco|valor|60|barato/.test(n)) return 'Acima de 60 peças já entra a melhor faixa. Pra 120+ consigo mais 5% — me chama aqui quando fechar.';
+  if (/excurs|onibus|guia/.test(n)) return 'Entregamos em todas as excursões parceiras. É só informar guia e vaga no checkout 🚌';
+  if (/catalog|novidade|colec/.test(n)) return 'Toda segunda sobe coleção nova! Segue a loja pra ser avisado.';
+  return 'Perfeito! Já anotei aqui. Mais alguma dúvida?';
+}
+function sendChat(text, isSeller) {
+  if (!text.trim()) return;
+  if (isSeller) {
+    const c = S.chats.find((x) => x.id === S.ui.dchat); c.msgs.push(['me', text]); save(); drawSellerChat();
+    later(() => { c.msgs.push(['them', ['Obrigado! 🙏', 'Combinado então.', 'Perfeito, vou fechar o pedido agora.'][Math.floor(Math.random() * 3)]]); save(); drawSellerChat(); }, 1600);
+    return;
+  }
+  S.ui.chat.msgs.push(['me', text]); S.ui.chat.msgs.push(['them', '…']); drawChat();
+  later(() => { S.ui.chat.msgs.pop(); S.ui.chat.msgs.push(['them', botReply(text)]); drawChat(); }, 1300, 'modal');
+}
+
+/* ============ Painel da loja ============ */
+const SELLER_ID = 'casa-lume';
+function dashboard(route) {
+  const tab = route.params[0] || 'visao';
+  const newCount = S.sOrders.filter((o) => o.status === 'novo').length;
+  const nav = [['visao', 'Visão geral', I.dash(17)], ['pedidos', 'Pedidos', I.bag(17), newCount], ['produtos', 'Produtos', I.box(17)], ['mensagens', 'Mensagens', I.chat(17), S.chats.reduce((a, c) => a + c.unread, 0)], ['repasses', 'Repasses', I.cash(17)], ['config', 'Configurações', I.cog(17)]];
+  const body = { visao: dVisao, pedidos: dPedidos, produtos: dProdutos, mensagens: dMensagens, repasses: dRepasses, config: dConfig }[tab] || dVisao;
+  return `<div class="dash">
+    <aside class="dside">
+      <a class="logo" href="#/"><span class="logo-mark">${I.logoB().replace('#fff', '#0d1117')}</span><span>Brás<b>Direto</b></span></a>
+      <div class="dstore"><span class="avatar">CL</span><div><b>${esc(S.sconf.name)}</b><small>Loja verificada</small></div></div>
+      <nav class="dnav">${nav.map(([k, n, ic, c]) => `<a href="#/painel/${k}" class="${tab === k ? 'on' : ''}">${ic} ${n}${c ? `<span class="n">${c}</span>` : ''}</a>`).join('')}</nav>
+      <a class="back" href="#/">${I.back(15)} Voltar ao marketplace</a>
+    </aside>
+    <div>
+      <nav class="mob-dnav">${nav.map(([k, n]) => `<a href="#/painel/${k}" class="${tab === k ? 'on' : ''}">${n}</a>`).join('')}<a href="#/">← Loja</a></nav>
+      <main class="dmain">${body()}</main>
+    </div>
+  </div>`;
+}
+const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
+const dtop = (title, acts = '') => `<div class="dtop"><div><small>Painel da loja · dados de exemplo</small><h1>${title}</h1></div><div class="acts">${acts}</div></div>`;
+const statusLabel = { novo: 'Novo · pago', separando: 'Separando', enviado: 'Enviado' };
+function ordersTable(list) {
+  return `<div class="table-wrap"><table class="table"><thead><tr><th>Pedido</th><th>Comprador</th><th class="num">Peças</th><th class="num">Valor</th><th>Entrega</th><th>Status</th></tr></thead><tbody>
+    ${list.length ? list.map((o) => `<tr data-a="sorder" data-id="${o.id}"><td><b>#${o.id}</b><small>${o.date}</small></td><td>${esc(o.buyer)}<small>${esc(o.city)}</small></td><td class="num">${o.pcs}</td><td class="num"><b>${brl(o.value)}</b></td><td>${o.delivery}</td><td><span class="status ${o.status}">${statusLabel[o.status]}</span></td></tr>`).join('') : `<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">Nenhum pedido aqui</td></tr>`}
+  </tbody></table></div>`;
+}
+function dVisao() {
+  const f = S.ui.dfilter || 'todos';
+  const list = S.sOrders.filter((o) => f === 'todos' || o.status === f).slice(0, 7);
+  const sep = S.sOrders.filter((o) => o.status !== 'enviado').length;
+  const total = SALES_30D.reduce((a, b) => a + b, 0) + S.sOrders.filter((o) => o.mine).reduce((a, o) => a + o.value, 0);
+  const max = Math.max(...SALES_30D);
+  return `${dtop(`${greet()}, ${esc(S.sconf.name.split(' ').slice(0, 2).join(' ').replace(' Moda', ''))}`, `<a class="btn btn-ghost" href="#/loja/${SELLER_ID}">Ver minha vitrine</a><button class="btn btn-primary" data-a="newprod">${I.plus(16)} Cadastrar produto</button>`)}
+    <div class="kpis">
+      <div class="kpi"><small>Vendas no mês</small><b>${brl0(total)}</b><span class="up">+18% vs. mês anterior</span></div>
+      <div class="kpi"><small>Pedidos</small><b>${89 + S.sOrders.length}</b><span>${sep} aguardando separação</span></div>
+      <div class="kpi"><small>Ticket médio</small><b>R$ 503</b><span>14 peças por pedido</span></div>
+      <div class="kpi"><small>A receber</small><b>${brl0(6140 + S.sOrders.filter((o) => o.mine).reduce((a, o) => a + o.value, 0))}</b><span>Próximo repasse sexta</span></div>
+    </div>
+    <div class="dgrid">
+      <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
+        <div class="dcard"><div class="ch"><h3>Pedidos recentes</h3><div class="chips">${[['todos', 'Todos'], ['novo', 'Novos'], ['separando', 'Separando'], ['enviado', 'Enviados']].map(([k, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="dfilter" data-k="${k}">${n}</button>`).join('')}</div></div>${ordersTable(list)}</div>
+        <div class="dcard"><div class="ch"><h3>Vendas nos últimos 30 dias</h3><span class="chart-tip" id="ctip">Passe o mouse nas barras</span></div><div class="cb">
+          <svg class="chart" viewBox="0 0 600 200" preserveAspectRatio="none">${SALES_30D.map((v, i) => { const h = (v / max) * 165; return `<rect class="barr" data-v="${v}" data-d="${i}" x="${i * 20 + 3}" y="${180 - h}" width="14" height="${h}" rx="3"/>`; }).join('')}
+          ${[0, 7, 14, 21, 29].map((i) => `<text x="${i * 20 + 10}" y="196" text-anchor="middle">${new Date(Date.now() - (29 - i) * 864e5).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</text>`).join('')}</svg></div></div>
+      </div>
+      <div class="dcard"><div class="ch"><h3>Mais vendidos</h3></div><div class="cb bars">
+        ${SELLER_TOP.map(([n, v]) => `<div class="b"><div class="t">${n}<span>${v} pç</span></div><div class="progress"><i style="width:${(v / SELLER_TOP[0][1]) * 100}%"></i></div></div>`).join('')}
+        <div class="tipbox"><b>GG do vestido midi</b> está com 12 peças. Reponha antes do fim de semana.</div>
+        <button class="btn btn-ghost btn-block btn-sm" style="margin-top:12px" data-a="restock">Repor estoque do GG (+60)</button>
+      </div></div>
+    </div>`;
+}
+function dPedidos() {
+  const f = S.ui.dfilter || 'todos';
+  return `${dtop('Pedidos')}<div class="dcard"><div class="ch"><div class="chips">${[['todos', 'Todos'], ['novo', 'Novos'], ['separando', 'Separando'], ['enviado', 'Enviados']].map(([k, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="dfilter" data-k="${k}">${n} <span class="muted">${k === 'todos' ? S.sOrders.length : S.sOrders.filter((o) => o.status === k).length}</span></button>`).join('')}</div><span class="muted" style="font-size:12.5px">Clique em um pedido para ver detalhes</span></div>${ordersTable(S.sOrders.filter((o) => f === 'todos' || o.status === f))}</div>`;
+}
+function dProdutos() {
+  const ps = allProducts().filter((p) => p.store === SELLER_ID);
+  return `${dtop('Produtos', `<button class="btn btn-primary" data-a="newprod">${I.plus(16)} Cadastrar produto</button>`)}
+    <div class="dcard"><div class="table-wrap"><table class="table prodtable"><thead><tr><th>Produto</th><th class="num">Preço</th><th>Grade</th><th class="num">Estoque</th><th class="num">Vendidos</th><th>Ativo</th></tr></thead><tbody>
+    ${ps.map((p) => `<tr><td><div class="prodcell"><div class="thumb">${photo(p, 0, 120)}</div><div><b>${esc(p.name)}</b><small>Ref. ${p.ref}</small></div></div></td><td class="num">${brl(p.tiers[0][1])}<small>${brl(p.tiers[p.tiers.length - 1][1])} na maior faixa</small></td><td>${p.sizes.join(', ')}</td><td class="num">${p.stock.reduce((a, b) => a + b, 0)}${p.stock.some((x) => x < 20) ? '<small class="red" style="color:var(--amber)">tamanho acabando</small>' : ''}</td><td class="num">${p.sold}</td><td><button class="switch ${S.inactive.includes(p.id) ? '' : 'on'}" data-a="toggleprod" data-id="${p.id}" aria-label="Ativar/desativar"></button></td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
+function dMensagens() {
+  S.ui.dchat ||= S.chats[0].id;
+  return `${dtop('Mensagens')}<div class="dcard chatlayout">
+    <div class="chatlist">${S.chats.map((c) => `<button class="${S.ui.dchat === c.id ? 'on' : ''}" data-a="dchat" data-id="${c.id}"><span class="avatar" style="width:36px;height:36px;font-size:12px">${c.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span><span style="min-width:0"><b>${c.name}</b><small>${esc(c.msgs[c.msgs.length - 1][1])}</small></span>${c.unread ? `<span class="n">${c.unread}</span>` : ''}</button>`).join('')}</div>
+    <div class="chatpane"><div class="ch" style="border-bottom:1px solid var(--line)" id="dchathead"></div><div class="chatmsgs" id="dchatmsgs"></div>
+      <div class="quick">${['Temos sim! 😊', 'Despachamos amanhã.', 'Te mando as fotos agora.'].map((q) => `<button data-a="squick">${q}</button>`).join('')}</div>
+      <form class="chatin" data-form="schat"><input name="m" placeholder="Responder…" autocomplete="off"><button class="btn btn-primary" style="height:42px;padding:0 14px">${I.send(16)}</button></form></div>
+  </div>`;
+}
+dashboard.mount = () => {
+  if ((S.route.params[0] || 'visao') === 'mensagens') { const c = S.chats.find((x) => x.id === S.ui.dchat); if (c?.unread) { c.unread = 0; save(); } drawSellerChat(); }
+};
+function drawSellerChat() {
+  const c = S.chats.find((x) => x.id === S.ui.dchat); const h = $('#dchathead'); const el = $('#dchatmsgs'); if (!c || !el) return;
+  h.innerHTML = `<div><b>${c.name}</b><div class="muted" style="font-size:12px">${c.city}</div></div>`;
+  el.innerHTML = c.msgs.map(([w, t]) => `<div class="msg ${w === 'me' ? 'me' : ''}">${esc(t)}</div>`).join(''); el.scrollTop = el.scrollHeight;
+}
+function dRepasses() {
+  return `${dtop('Repasses')}<div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><small>Saldo a receber</small><b>${brl(6140 + S.sOrders.filter((o) => o.mine).reduce((a, o) => a + o.value, 0))}</b><span>Próximo repasse sexta</span></div><div class="kpi"><small>Recebido no mês</small><b>${brl(33775.40)}</b><span class="up">3 repasses</span></div><div class="kpi"><small>Conta Pix</small><b style="font-size:16px;margin-top:10px">${esc(S.sconf.pix)}</b><span>Titular verificado</span></div></div>
+    <div class="dcard"><div class="ch"><h3>Histórico</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Pedidos</th><th class="num">Valor</th><th>Status</th></tr></thead><tbody>${PAYOUTS.map((p) => `<tr><td><b>${p.date}</b></td><td>${p.orders} pedidos</td><td class="num"><b>${brl(p.value)}</b></td><td><span class="status ${p.status === 'Pago' ? 'enviado' : 'novo'}">${p.status}</span></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function dConfig() {
+  const c = S.sconf;
+  return `${dtop('Configurações')}<form class="dcard" data-form="sconf" style="padding:22px;max-width:720px" novalidate><h3 style="margin-bottom:16px">Dados da loja</h3>
+    <div class="fields2">${field('name', 'Nome da loja', c.name, '', true)}${field('phone', 'WhatsApp', c.phone, '', true, 'data-mask="phone"')}${field('pix', 'Chave Pix para repasse', c.pix, '', true)}${field('hours', 'Horário de atendimento', c.hours, '', true)}${field('min', 'Pedido mínimo (R$)', c.min, '', true, 'inputmode="numeric"')}</div>
+    <button class="btn btn-primary">Salvar alterações</button></form>`;
+}
+function sellerOrderModal(id) {
+  const o = S.sOrders.find((x) => String(x.id) === String(id)); if (!o) return;
+  const next = { novo: ['separando', 'Começar separação'], separando: ['enviado', 'Marcar como enviado'] }[o.status];
+  openModal(`<div class="mh"><h3>Pedido #${o.id}</h3><button class="x" data-a="close">${I.x()}</button></div>
+    <div class="mb"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div><b>${esc(o.buyer)}</b><div class="muted" style="font-size:13px">${esc(o.city)} · ${o.delivery}</div></div><span class="status ${o.status}">${statusLabel[o.status]}</span></div>
+      ${o.items.map(([n, c, g]) => `<div class="tipbox" style="margin-bottom:8px"><b>${n}</b> · ${c}<div>Grade: ${g}</div></div>`).join('')}
+      <div class="sumrow" style="margin-top:12px"><span>${o.pcs} peças</span><b>${brl(o.value)}</b></div>
+      <div class="note">${I.shield(14)} Pagamento confirmado. Repasse liberado após o envio.</div></div>
+    <div class="mf"><button class="btn btn-ghost" data-a="close">Fechar</button>${next ? `<button class="btn btn-primary" data-a="advance" data-id="${o.id}">${next[1]}</button>` : `<span class="green" style="font-weight:700;align-self:center">${I.check(14)} Enviado</span>`}</div>`);
+}
+function newProductModal() {
+  openModal(`<div class="mh"><h3>Cadastrar produto</h3><button class="x" data-a="close">${I.x()}</button></div>
+    <form class="mb" data-form="newprod" novalidate>
+      <label class="upload" id="upl">${I.upload()}<div style="margin-top:6px"><b>Envie uma foto</b> ou arraste aqui</div><small>JPG ou PNG · opcional</small><input type="file" accept="image/*" data-in="upload"></label>
+      <div style="margin-top:14px">${field('name', 'Nome do produto', '', 'Ex.: Vestido longo estampado', true)}</div>
+      <div class="fields2"><div class="field"><label for="f-cat">Categoria</label><select id="f-cat" name="cat">${CATEGORIES.map((c) => `<option value="${c.slug}">${c.name}</option>`).join('')}</select></div>
+        <div class="field"><label for="f-icon">Tipo</label><select id="f-icon" name="icon"><option value="dress">Vestido</option><option value="tee">Blusa / camiseta</option><option value="pants">Calça</option><option value="skirt">Saia</option><option value="jacket">Jaqueta</option><option value="shorts">Shorts</option></select></div>
+        ${field('price', 'Preço por peça (R$)', '', '39,90', true, 'inputmode="decimal"')}${field('min', 'Mínimo de peças', '6', '6', true, 'inputmode="numeric"')}</div>
+      <div class="field"><label>Tamanhos</label><div class="chips">${['PP', 'P', 'M', 'G', 'GG', 'XG'].map((s) => `<label class="chip"><input type="checkbox" name="sz" value="${s}" ${['P', 'M', 'G', 'GG'].includes(s) ? 'checked' : ''} style="accent-color:var(--blue)"> ${s}</label>`).join('')}</div></div>
+      <p class="muted" style="font-size:12.5px;margin-bottom:14px">As faixas de 24+ e 60+ peças recebem 10% e 18% de desconto automaticamente.</p>
+      <button class="btn btn-primary btn-block">Publicar no marketplace</button>
+    </form>`, 560);
+}
+
+/* ============ Router ============ */
+const ROUTES = [
+  [/^$/, 'home', home], [/^c\/([\w-]+)$/, 'cat', listing], [/^busca$/, 'busca', listing], [/^ofertas$/, 'ofertas', listing],
+  [/^p\/([\w-]+)$/, 'produto', pdp], [/^loja\/([\w-]+)$/, 'loja', storePage], [/^lojas$/, 'lojas', storesPage],
+  [/^carrinho$/, 'carrinho', cartPage], [/^entrega$/, 'entrega', shipPage], [/^pagamento$/, 'pagamento', payPage], [/^sucesso\/(\d+)$/, 'sucesso', successPage],
+  [/^pedidos$/, 'pedidos', ordersPage], [/^entrar$/, 'entrar', authPage], [/^vender$/, 'vender', sellPage], [/^como-funciona$/, 'como', howPage],
+  [/^painel(?:\/(\w+))?$/, 'painel', dashboard],
+];
+function parse() {
+  const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); const [path, qs = ''] = h.split('?');
+  const query = Object.fromEntries(new URLSearchParams(qs));
+  for (const [re, name, fn] of ROUTES) { const m = path.match(re); if (m) return { name, fn, params: m.slice(1), query }; }
+  return { name: '404', fn: notFound, params: [], query };
+}
+function render() {
+  const r = parse(); const prev = S.route; S.route = r;
+  clearTimers('page');
+  const bare = ['carrinho', 'entrega', 'pagamento', 'sucesso', 'painel'].includes(r.name);
+  const html = r.fn(r);
+  if (!html && r.name !== 'home') return; // redirecionou
+  $('#app').innerHTML = bare ? `<main>${html}</main>` : `${header(r)}<main>${html}</main>${footer()}`;
+  r.fn.mount?.(r);
+  markCached();
+  const samePage = prev && prev.name === r.name && prev.params.join() === r.params.join() && prev.query.q === r.query.q;
+  if (!samePage) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  document.title = { home: 'BrásDireto · O Brás inteiro dentro da sua loja', produto: `${product(r.params[0])?.name || 'Produto'} · BrásDireto`, carrinho: 'Meu pedido · BrásDireto', painel: 'Painel da loja · BrásDireto' }[r.name] || 'BrásDireto';
+}
+window.addEventListener('hashchange', () => { closeDrawer(); closeModal(); render(); });
+
+/* ============ Ações ============ */
+const A = {
+  drawer: openDrawer, closedrawer: closeDrawer, close: closeModal,
+  fav: (el) => { const id = el.dataset.id; const i = S.favs.indexOf(id); if (i >= 0) S.favs.splice(i, 1); else S.favs.push(id); el.classList.toggle('on'); save(); toast(i >= 0 ? 'Removido dos favoritos' : 'Salvo nos favoritos'); },
+  quick: (el) => quickModal(product(el.dataset.id)),
+  homecat: (el) => { S.ui.homeCat = el.dataset.k; $$('[data-a=homecat]').forEach((b) => b.classList.toggle('on', b === el)); const k = el.dataset.k; $('#bestgrid').innerHTML = products().filter((p) => k === 'todos' || p.cats.includes(k)).sort((a, b) => b.sold - a.sold).slice(0, 10).map(pcard).join(''); markCached(); },
+  step: (el) => { const g = S.ui[el.dataset.ctx]; const p = product(g.pid); const s = el.dataset.s; const max = p.stock[p.sizes.indexOf(s)]; g.grade[s] = Math.max(0, Math.min(max, (g.grade[s] || 0) + +el.dataset.d)); refreshGrade(el.dataset.ctx); },
+  closed: (el) => { const g = S.ui[el.dataset.ctx]; const p = product(g.pid); p.sizes.forEach((s) => (g.grade[s] = 1)); refreshGrade(el.dataset.ctx); },
+  double: (el) => { const g = S.ui[el.dataset.ctx]; const p = product(g.pid); p.sizes.forEach((s, i) => (g.grade[s] = Math.min(p.stock[i], (g.grade[s] || 0) + 1))); refreshGrade(el.dataset.ctx); },
+  clear: (el) => { const g = S.ui[el.dataset.ctx]; Object.keys(g.grade).forEach((s) => (g.grade[s] = 0)); refreshGrade(el.dataset.ctx); },
+  color: (el) => { const ctx = el.dataset.ctx; S.ui[ctx].color = el.dataset.c; $$(`[data-a=color][data-ctx=${ctx}]`).forEach((b) => b.classList.toggle('on', b.dataset.c === el.dataset.c && b.classList.contains('swatch'))); const cn = el.closest('.buybox, .mb')?.querySelector('.colorname span'); if (cn) cn.textContent = el.dataset.c; },
+  add: (el) => addToCart(el.dataset.ctx),
+  pimg: (el) => { const p = product(S.ui.pdp.pid); S.ui.pdp.img = +el.dataset.i; $$('[data-a=pimg]').forEach((b) => b.classList.toggle('on', b === el)); const m = $('#mainimg'); m.querySelector('.ph').outerHTML = photo(p, +el.dataset.i, 1100); m.classList.remove('zoom'); markCached(); },
+  zoom: (el, e) => { el.classList.toggle('zoom'); const im = el.querySelector('img'); if (im && el.classList.contains('zoom')) { const r = el.getBoundingClientRect(); im.style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`; } },
+  chat: (el) => chatModal(el.dataset.store, el.dataset.pid),
+  quickmsg: (el) => sendChat(el.textContent),
+  follow: (el) => { el.textContent = el.textContent === 'Seguindo ✓' ? 'Seguir loja' : 'Seguindo ✓'; toast('Você será avisado das novidades da loja'); },
+  deliv: (el) => { S.delivery = el.dataset.id; save(); render(); },
+  rmline: (el) => { S.cart = S.cart.filter((l) => l.key !== el.dataset.k); save(); updateBadge(); toast('Item removido do pedido'); if ($('#drawer').classList.contains('open')) renderDrawer(); if (S.route.name === 'carrinho') render(); },
+  editline: (el) => { const l = S.cart.find((x) => x.key === el.dataset.k); quickModal(product(l.pid), l); },
+  dropshort: () => { const T = cartTotals(); const ids = T.short.map((g) => g.store.id); S.cart = S.cart.filter((l) => !ids.includes(product(l.pid).store)); save(); updateBadge(); toast(`${plural(ids.length, 'loja removida', 'lojas removidas')} do pedido`); render(); },
+  'go-entrega': () => { location.hash = '#/entrega'; },
+  copypix: (el) => { const i = $('#pixcode'); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); el.innerHTML = `${I.check(14)} Copiado`; toast('Código Pix copiado'); setTimeout(() => (el.innerHTML = `${I.copy(14)} Copiar`), 2000); },
+  simpay: (el) => {
+    el.disabled = true; $('#pixwait').innerHTML = `<span class="dot-pulse"></span> Confirmando com o banco…`;
+    later(() => {
+      const T = cartTotals(); const d = DELIVERY.find((x) => x.id === S.delivery); const sh = S.ship;
+      const id = 10500 + S.orders.length + Math.floor(Math.random() * 90);
+      const deliveryText = d.id === 'excursao' ? `${sh.exc || 'Excursão'} · guia ${sh.guide || '—'} · vaga ${sh.seat || '—'} · viagem de ${sh.day || 'quinta'}` : d.id === 'transportadora' ? `Transportadora para ${sh.addr || ''}, ${sh.num || ''} · CEP ${sh.cep || ''}/${sh.uf || ''} · 3 a 7 dias úteis` : `Retirada no ponto BrásDireto, Rua Oriente, 300 · por ${sh.pickup || '—'}`;
+      S.orders.push({ id, at: Date.now(), total: T.total, delivery: d.name, deliveryText, stores: T.gs.map((g) => ({ name: g.store.name, pcs: g.pcs, total: g.total })) });
+      const mine = T.gs.find((g) => g.store.id === SELLER_ID);
+      if (mine) S.sOrders.unshift({ id, mine: true, buyer: sh.store || 'Sua loja', city: sh.uf ? `${sh.uf}` : 'Brasil', pcs: mine.pcs, value: mine.total, delivery: d.name.replace('Na minha excursão', 'Excursão').replace('Retirar no Brás', 'Retirada'), status: 'novo', date: 'Agora', items: mine.lines.map((l) => [l.p.name, l.color, gradeText(l.grade)]) });
+      S.cart = []; S.ui.pix = null; save(); location.hash = `#/sucesso/${id}`;
+    }, 1800);
+  },
+  ftoggle: () => $('#filters').classList.toggle('open'),
+  fsize: (el) => { S.ui.f.size = S.ui.f.size === el.dataset.s ? '' : el.dataset.s; $$('[data-a=fsize]').forEach((b) => b.classList.toggle('on', b.dataset.s === S.ui.f.size)); filterResults(); },
+  freset: () => { S.ui.fkey = null; if (S.route.query.q) location.hash = '#/busca'; else render(); },
+  authtab: (el) => { S.ui.authTab = el.dataset.t; render(); },
+  demologin: () => { S.user = { name: 'Juliana Prado', store: 'Loja da Ju', doc: '12.345.678/0001-90', phone: '(11) 9 8765-4321', email: 'ju@lojadaju.com.br' }; save(); toast('Bem-vinda, Juliana! Preços de revenda liberados'); location.hash = '#/'; },
+  logout: () => { S.user = null; save(); toast('Você saiu da conta'); location.hash = '#/'; },
+  scroll: (el, e) => { e.preventDefault(); document.getElementById(el.dataset.t)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+  dfilter: (el) => { S.ui.dfilter = el.dataset.k; render(); },
+  sorder: (el) => sellerOrderModal(el.dataset.id),
+  advance: (el) => { const o = S.sOrders.find((x) => String(x.id) === el.dataset.id); o.status = o.status === 'novo' ? 'separando' : 'enviado'; save(); closeModal(); toast(o.status === 'enviado' ? `Pedido #${o.id} enviado. Repasse liberado!` : `Pedido #${o.id} em separação`); render(); },
+  restock: (el) => { const p = product('vestido-midi-alcinha'); p.stock[3] += 60; el.disabled = true; el.textContent = 'Estoque reposto ✓'; el.previousElementSibling.innerHTML = '<b>Tudo certo!</b> GG do vestido midi agora com ' + p.stock[3] + ' peças.'; toast('Estoque atualizado'); },
+  newprod: newProductModal,
+  toggleprod: (el) => { const id = el.dataset.id; const i = S.inactive.indexOf(id); if (i >= 0) S.inactive.splice(i, 1); else S.inactive.push(id); el.classList.toggle('on'); save(); toast(i >= 0 ? 'Produto ativado na vitrine' : 'Produto pausado'); },
+  dchat: (el) => { S.ui.dchat = el.dataset.id; render(); },
+  squick: (el) => sendChat(el.textContent, true),
+};
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]');
+  if (!e.target.closest('.search-wrap')) closeSuggest();
+  if (!el) return;
+  const fn = A[el.dataset.a]; if (!fn) return;
+  if (el.tagName === 'BUTTON' || el.dataset.a === 'scroll') e.preventDefault();
+  fn(el, e);
+});
+document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset?.a === 'deliv') { e.preventDefault(); A.deliv(e.target); } });
+
+/* Inputs */
+const masks = {
+  cnpj: (v) => { v = v.replace(/\D/g, '').slice(0, 14); return v.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2'); },
+  phone: (v) => { v = v.replace(/\D/g, '').slice(0, 11); return v.length > 10 ? v.replace(/^(\d{2})(\d)(\d{4})(\d{0,4})/, '($1) $2 $3-$4') : v.replace(/^(\d{2})(\d{0,4})(\d{0,4})/, (m, a, b, c) => `(${a}) ${b}${c ? '-' + c : ''}`); },
+  cep: (v) => v.replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2'),
+};
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.dataset.mask) { el.value = masks[el.dataset.mask](el.value); el.closest('.field')?.classList.remove('invalid'); }
+  else el.closest?.('.field')?.classList.remove('invalid');
+  if (el.id === 'q') suggest(el.value);
+  const k = el.dataset.in; if (!k) return;
+  if (k === 'grade') { const g = S.ui[el.dataset.ctx]; const p = product(g.pid); const max = p.stock[p.sizes.indexOf(el.dataset.s)]; g.grade[el.dataset.s] = Math.max(0, Math.min(max, parseInt(el.value.replace(/\D/g, '')) || 0)); refreshGrade(el.dataset.ctx); }
+  if (k === 'fmin' || k === 'fmax') { S.ui.f[k.slice(1)] = el.value; filterResults(); }
+});
+document.addEventListener('change', (e) => {
+  const el = e.target; const k = el.dataset.in; if (!k) return;
+  if (k === 'fcat' || k === 'fstore') { const arr = S.ui.f[k === 'fcat' ? 'cats' : 'stores']; const i = arr.indexOf(el.value); if (el.checked && i < 0) arr.push(el.value); if (!el.checked && i >= 0) arr.splice(i, 1); filterResults(); }
+  if (k === 'fsort') { S.ui.f.sort = el.value; filterResults(); }
+  if (k === 'grade') el.value = S.ui[el.dataset.ctx].grade[el.dataset.s] || 0;
+  if (k === 'upload' && el.files[0]) {
+    const r = new FileReader();
+    r.onload = () => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); const sc = Math.min(1, 600 / im.width); c.width = im.width * sc; c.height = im.height * sc; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); S.ui.upload = c.toDataURL('image/jpeg', .78); $('#upl').innerHTML = `<img src="${S.ui.upload}" alt="">`; }; im.src = r.result; };
+    r.readAsDataURL(el.files[0]);
+  }
+});
+document.addEventListener('focusin', (e) => { if (e.target.id === 'q' && e.target.value.length > 1) suggest(e.target.value); });
+
+/* Formulários */
+function validate(form) {
+  let ok = true;
+  $$('[required]', form).forEach((i) => {
+    let bad = !i.value.trim();
+    if (!bad && i.dataset.mask === 'cnpj') bad = i.value.replace(/\D/g, '').length < 11;
+    if (!bad && i.dataset.mask === 'phone') bad = i.value.replace(/\D/g, '').length < 10;
+    if (!bad && i.type === 'email') bad = !/^\S+@\S+\.\S+$/.test(i.value);
+    if (bad) { ok = false; const f = i.closest('.field'); f.classList.add('invalid'); const m = f.querySelector('.err-msg'); if (m) m.textContent = !i.value.trim() ? 'Preencha este campo' : 'Confira o formato'; }
+  });
+  if (!ok) $('.invalid input, .invalid select', form)?.focus();
+  return ok;
+}
+const formData = (f) => Object.fromEntries(new FormData(f));
+const FORMS = {
+  search: (f) => { const q = f.q.value.trim(); closeSuggest(); location.hash = q ? `#/busca?q=${encodeURIComponent(q)}` : '#/busca'; },
+  ship: (f) => { if (!validate(f)) return; S.ship = formData(f); save(); location.hash = '#/pagamento'; },
+  login: (f) => { if (!validate(f)) return; const em = f.email.value; S.user = { name: em.split('@')[0].replace(/\W/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), email: em }; save(); toast('Login feito. Preços de revenda liberados'); location.hash = '#/'; },
+  signup: (f) => { if (!validate(f)) return; S.user = formData(f); save(); toast(`Conta criada! Bem-vindo(a), ${S.user.name.split(' ')[0]}`); location.hash = '#/'; },
+  seller: (f) => { if (!validate(f)) return; const d = formData(f); toast(`Cadastro da ${d.store} enviado! Veja como fica seu painel`); setTimeout(() => (location.hash = '#/painel'), 900); },
+  chat: (f) => { sendChat(f.m.value); f.reset(); },
+  schat: (f) => { sendChat(f.m.value, true); f.reset(); },
+  sconf: (f) => { if (!validate(f)) return; const d = formData(f); S.sconf = { ...d, min: parseInt(d.min) || 300 }; save(); toast('Configurações salvas'); render(); },
+  newprod: (f) => {
+    if (!validate(f)) return; const d = formData(f); const price = parseFloat(String(d.price).replace(',', '.')); if (!price) { f.price.closest('.field').classList.add('invalid'); return; }
+    const sizes = $$('input[name=sz]:checked', f).map((i) => i.value); const mn = parseInt(d.min) || 6;
+    const p = { id: 'novo-' + uid(), name: d.name, store: SELLER_ID, cats: [d.cat], sub: cat(d.cat).name, icon: d.icon, ref: 'CL-' + Math.floor(3000 + Math.random() * 999), fabric: 'Informada pela loja', badge: 'Novidade', tiers: [[mn, price], [24, +(price * .9).toFixed(2)], [60, +(price * .82).toFixed(2)]], sizes: sizes.length ? sizes : ['Único'], stock: (sizes.length ? sizes : [1]).map(() => 50), colors: [{ name: 'Única', hex: cat(d.cat).color }], photos: [], photoData: S.ui.upload || null, sold: 0, desc: 'Produto cadastrado agora pelo painel da loja.', length: '—' };
+    S.custom.push(p); S.ui.upload = null; save(); closeModal(); toast('Produto publicado no marketplace', ['Ver na vitrine', `#/p/${p.id}`]);
+    if (S.route.name === 'painel') { location.hash = '#/painel/produtos'; render(); }
+  },
+};
+document.addEventListener('submit', (e) => { const f = e.target; const fn = FORMS[f.dataset.form]; if (!fn) return; e.preventDefault(); fn(f); });
+
+/* Gráfico: tooltip */
+document.addEventListener('mouseover', (e) => {
+  const b = e.target.closest?.('.barr'); if (!b) return;
+  $$('.barr').forEach((x) => x.classList.toggle('on', x === b));
+  const d = new Date(Date.now() - (29 - +b.dataset.d) * 864e5);
+  const t = $('#ctip'); if (t) t.innerHTML = `${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}: <b>${brl(+b.dataset.v)}</b>`;
+});
+
+render();
