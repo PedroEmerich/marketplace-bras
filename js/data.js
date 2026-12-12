@@ -134,15 +134,15 @@ export const SIZE_SYS = {
 };
 export function enrich(p) {
   const t = TAX[p.id];
-  if (t) { p.pub = t[0]; p.dept = t[1]; p.type = t[2]; }
+  if (t && !p.pub) { p.pub = t[0]; p.dept = t[1]; p.type = t[2]; }
   if (!p.pub) { p.pub = p.cats.filter((c) => PUBLICS.some(([k]) => k === c)); if (!p.pub.length) p.pub = ['feminino']; }
   if (!p.dept) p.dept = p.cats.find((c) => DEPTS.some(([k]) => k === c)) || 'roupas';
   if (!p.type) p.type = p.sub;
-  p.sizeSys = p.dept === 'calcados' ? (p.pub.includes('infantil') ? 'calcados-inf' : 'calcados')
+  p.sizeSys = p.sys || (p.dept === 'calcados' ? (p.pub.includes('infantil') ? 'calcados-inf' : 'calcados')
     : p.sizes[0] === 'Único' ? 'unico'
     : p.pub.includes('infantil') ? 'infantil'
     : /^G\d/.test(p.sizes[0]) ? 'plus'
-    : /^\d/.test(p.sizes[0]) ? 'jeans' : 'letras';
+    : /^\d/.test(p.sizes[0]) ? 'jeans' : 'letras');
   return p;
 }
 PRODUCTS.forEach(enrich);

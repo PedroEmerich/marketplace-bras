@@ -34,16 +34,20 @@ const S = {
   inactive: load('bd_inactive', []),
   sOrders: load('bd_sorders', SELLER_ORDERS),
   chats: load('bd_chats', CHATS),
-  sconf: load('bd_sconf', { name: 'Casa Lume Moda', phone: '(11) 9 4002-8922', pix: 'financeiro@casalume.com.br', hours: 'Seg a sáb · 7h às 17h', min: 300 }),
+  sconf: { name: 'Casa Lume Moda', segment: 'Feminino', insta: '@casalumemoda', about: 'Vestidos e peças em viscose e linho feitos na nossa confecção do Brás desde 2014.', legal: 'Casa Lume Confecções Ltda', cnpj: '23.456.789/0001-10', ie: '123.456.789.110', regime: 'Simples Nacional', owner: 'Luciana Melo', cpf: '123.456.789-09', phone: '(11) 9 4002-8922', email: 'contato@casalume.com.br', cep: '03012-000', street: 'Rua Oriente', number: '488', comp: 'Box 14', district: 'Brás', city: 'São Paulo', uf: 'SP', tel: '(11) 3322-4400', hours: 'Seg a sáb · 7h às 17h', min: 300, ship: 'Até 1 dia útil', pixType: 'E-mail', pix: 'financeiro@casalume.com.br', bank: 'Itaú', holder: 'Casa Lume Confecções Ltda', logo: '', ...load('bd_sconf', {}) },
+  edits: load('bd_edits', {}),
+  deleted: load('bd_deleted', []),
   ui: {},
 };
 const save = () => {
-  const map = { buy: 'bd_buy', cart: 'bd_cart', favs: 'bd_favs', orders: 'bd_orders', user: 'bd_user', delivery: 'bd_delivery', ship: 'bd_ship', custom: 'bd_custom', inactive: 'bd_inactive', sOrders: 'bd_sorders', chats: 'bd_chats', sconf: 'bd_sconf' };
+  const map = { buy: 'bd_buy', cart: 'bd_cart', favs: 'bd_favs', orders: 'bd_orders', user: 'bd_user', delivery: 'bd_delivery', ship: 'bd_ship', custom: 'bd_custom', inactive: 'bd_inactive', sOrders: 'bd_sorders', chats: 'bd_chats', sconf: 'bd_sconf', edits: 'bd_edits', deleted: 'bd_deleted' };
   for (const [k, v] of Object.entries(map)) { try { localStorage.setItem(v, JSON.stringify(S[k])); } catch { /* cheio */ } }
 };
 
+// Edições do lojista em produtos de exemplo ficam salvas no navegador
+for (const [id, e] of Object.entries(S.edits)) { const p = PRODUCTS.find((x) => x.id === id); if (p) { Object.assign(p, Object.fromEntries(Object.entries(e).filter(([, v]) => v !== null))); if (!e.was) delete p.was; enrich(p); } }
 const allProducts = () => [...PRODUCTS, ...S.custom];
-const products = () => allProducts().filter((p) => !S.inactive.includes(p.id));
+const products = () => allProducts().filter((p) => !S.inactive.includes(p.id) && !S.deleted.includes(p.id));
 const product = (id) => allProducts().find((p) => p.id === id);
 
 /* ============ Preço ============ */
@@ -544,7 +548,7 @@ listing.mount = () => { drawListing(); if (S.route.name === 'ofertas') home.moun
 /* Produto */
 function pdp(route) {
   const p = product(route.params[0]);
-  if (!p) return notFound();
+  if (!p || S.deleted.includes(p.id)) return notFound();
   const st = store(p.store); const g = gradeState('pdp', p); const c = cat(p.cats[0]);
   const related = products().filter((x) => x.id !== p.id && (x.store === p.store || x.cats[0] === p.cats[0])).slice(0, 5);
   const imgs = p.photoData ? [0] : (p.photos?.length ? p.photos.map((_, i) => i) : [0]);
@@ -987,7 +991,7 @@ function dashboard(route) {
   return `<div class="dash">
     <aside class="dside">
       <a class="logo" href="#/"><span class="logo-mark">${I.logoB().replace('#fff', '#0d1117')}</span><span>Brás<b>Direto</b></span></a>
-      <div class="dstore"><span class="avatar">CL</span><div><b>${esc(S.sconf.name)}</b><small>Loja verificada</small></div></div>
+      <div class="dstore">${S.sconf.logo ? `<span class="avatar"><img src="${S.sconf.logo}" alt=""></span>` : `<span class="avatar">${esc(S.sconf.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>`}<div><b>${esc(S.sconf.name)}</b><small>Loja verificada</small></div></div>
       <nav class="dnav">${nav.map(([k, n, ic, c]) => `<a href="#/painel/${k}" class="${tab === k ? 'on' : ''}">${ic} ${n}${c ? `<span class="n">${c}</span>` : ''}</a>`).join('')}</nav>
       <a class="back" href="#/">${I.back(15)} Voltar ao marketplace</a>
     </aside>
@@ -999,10 +1003,16 @@ function dashboard(route) {
 }
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
 const dtop = (title, acts = '') => `<div class="dtop"><div><small>Painel da loja · dados de exemplo</small><h1>${title}</h1></div><div class="acts">${acts}</div></div>`;
-const statusLabel = { novo: 'Novo · pago', separando: 'Separando', enviado: 'Enviado' };
+const statusLabel = { novo: 'Novo · pago', separando: 'Separando', enviado: 'Enviado', balcao: 'Venda balcão' };
+const ORDER_TABS = [['todos', 'Todos'], ['novo', 'Novos'], ['separando', 'Separando'], ['enviado', 'Enviados'], ['balcao', 'Balcão']];
+const itemProd = (o, i = 0) => (i === 0 && o.pid ? product(o.pid) : null) || allProducts().find((p) => norm(p.name).startsWith(norm(o.items[i][0])));
+function orderThumb(o) {
+  const p = itemProd(o);
+  return `<div class="othumb">${p ? photo(p, 0, 160) : `<div class="ph">${I.box(18)}</div>`}${o.items.length > 1 ? `<span>+${o.items.length - 1}</span>` : ''}</div>`;
+}
 function ordersTable(list) {
-  return `<div class="table-wrap"><table class="table"><thead><tr><th>Pedido</th><th>Comprador</th><th class="num">Peças</th><th class="num">Valor</th><th>Entrega</th><th>Status</th></tr></thead><tbody>
-    ${list.length ? list.map((o) => `<tr data-a="sorder" data-id="${o.id}"><td><b>#${o.id}</b><small>${o.date}</small></td><td>${esc(o.buyer)}<small>${esc(o.city)}</small></td><td class="num">${o.pcs}</td><td class="num"><b>${brl(o.value)}</b></td><td>${o.delivery}</td><td><span class="status ${o.status}">${statusLabel[o.status]}</span></td></tr>`).join('') : `<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">Nenhum pedido aqui</td></tr>`}
+  return `<div class="table-wrap"><table class="table otable"><thead><tr><th>Produto</th><th>Pedido</th><th>Comprador</th><th class="num">Peças</th><th class="num">Valor</th><th>Entrega</th><th>Status</th></tr></thead><tbody>
+    ${list.length ? list.map((o) => `<tr data-a="sorder" data-id="${o.id}"><td>${orderThumb(o)}</td><td><b>#${o.id}</b><small>${o.date}</small></td><td>${esc(o.buyer)}<small>${esc(o.city)}</small></td><td class="num">${o.pcs}</td><td class="num"><b>${brl(o.value)}</b></td><td>${o.delivery}</td><td><span class="status ${o.status}">${statusLabel[o.status]}</span></td></tr>`).join('') : `<tr><td colspan="7" class="muted" style="text-align:center;padding:30px">Nenhum pedido aqui</td></tr>`}
   </tbody></table></div>`;
 }
 function dVisao() {
@@ -1011,7 +1021,7 @@ function dVisao() {
   const sep = S.sOrders.filter((o) => o.status !== 'enviado').length;
   const total = SALES_30D.reduce((a, b) => a + b, 0) + S.sOrders.filter((o) => o.mine).reduce((a, o) => a + o.value, 0);
   const max = Math.max(...SALES_30D);
-  return `${dtop(`${greet()}, ${esc(S.sconf.name.split(' ').slice(0, 2).join(' ').replace(' Moda', ''))}`, `<a class="btn btn-ghost" href="#/loja/${SELLER_ID}">Ver minha vitrine</a><button class="btn btn-primary" data-a="newprod">${I.plus(16)} Cadastrar produto</button>`)}
+  return `${dtop(`${greet()}, ${esc(S.sconf.name.split(' ').slice(0, 2).join(' ').replace(' Moda', ''))}`, `<button class="btn btn-ghost" data-a="sale">${I.cash(16)} Lançar venda da loja</button><button class="btn btn-primary" data-a="newprod">${I.plus(16)} Cadastrar produto</button>`)}
     <div class="kpis">
       <div class="kpi"><small>Vendas no mês</small><b>${brl0(total)}</b><span class="up">+18% vs. mês anterior</span></div>
       <div class="kpi"><small>Pedidos</small><b>${89 + S.sOrders.length}</b><span>${sep} aguardando separação</span></div>
@@ -1020,7 +1030,7 @@ function dVisao() {
     </div>
     <div class="dgrid">
       <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
-        <div class="dcard"><div class="ch"><h3>Pedidos recentes</h3><div class="chips">${[['todos', 'Todos'], ['novo', 'Novos'], ['separando', 'Separando'], ['enviado', 'Enviados']].map(([k, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="dfilter" data-k="${k}">${n}</button>`).join('')}</div></div>${ordersTable(list)}</div>
+        <div class="dcard"><div class="ch"><h3>Pedidos recentes</h3><div class="chips">${ORDER_TABS.map(([k, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="dfilter" data-k="${k}">${n}</button>`).join('')}</div></div>${ordersTable(list)}</div>
         <div class="dcard"><div class="ch"><h3>Vendas nos últimos 30 dias</h3><span class="chart-tip" id="ctip">Passe o mouse nas barras</span></div><div class="cb">
           <svg class="chart" viewBox="0 0 600 200" preserveAspectRatio="none">${SALES_30D.map((v, i) => { const h = (v / max) * 165; return `<rect class="barr" data-v="${v}" data-d="${i}" x="${i * 20 + 3}" y="${180 - h}" width="14" height="${h}" rx="3"/>`; }).join('')}
           ${[0, 7, 14, 21, 29].map((i) => `<text x="${i * 20 + 10}" y="196" text-anchor="middle">${new Date(Date.now() - (29 - i) * 864e5).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</text>`).join('')}</svg></div></div>
@@ -1034,18 +1044,19 @@ function dVisao() {
 }
 function dPedidos() {
   const f = S.ui.dfilter || 'todos';
-  return `${dtop('Pedidos')}<div class="dcard"><div class="ch"><div class="chips">${[['todos', 'Todos'], ['novo', 'Novos'], ['separando', 'Separando'], ['enviado', 'Enviados']].map(([k, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="dfilter" data-k="${k}">${n} <span class="muted">${k === 'todos' ? S.sOrders.length : S.sOrders.filter((o) => o.status === k).length}</span></button>`).join('')}</div><span class="muted" style="font-size:12.5px">Clique em um pedido para ver detalhes</span></div>${ordersTable(S.sOrders.filter((o) => f === 'todos' || o.status === f))}</div>`;
+  return `${dtop('Pedidos')}<div class="dcard"><div class="ch"><div class="chips">${ORDER_TABS.map(([k, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="dfilter" data-k="${k}">${n} <span class="muted">${k === 'todos' ? S.sOrders.length : S.sOrders.filter((o) => o.status === k).length}</span></button>`).join('')}</div><span class="muted" style="font-size:12.5px">Clique em um pedido para ver detalhes</span></div>${ordersTable(S.sOrders.filter((o) => f === 'todos' || o.status === f))}</div>`;
 }
 function dProdutos() {
-  const ps = allProducts().filter((p) => p.store === SELLER_ID);
-  return `${dtop('Produtos', `<button class="btn btn-primary" data-a="newprod">${I.plus(16)} Cadastrar produto</button>`)}
-    <div class="dcard"><div class="table-wrap"><table class="table prodtable"><thead><tr><th>Produto</th><th class="num">Preço</th><th>Grade</th><th class="num">Estoque</th><th class="num">Vendidos</th><th>Ativo</th></tr></thead><tbody>
-    ${ps.map((p) => `<tr><td><div class="prodcell"><div class="thumb">${photo(p, 0, 120)}</div><div><b>${esc(p.name)}</b><small>Ref. ${p.ref}</small></div></div></td><td class="num">${brl(p.tiers[0][1])}<small>${brl(p.tiers[p.tiers.length - 1][1])} na maior faixa</small></td><td>${p.sizes.join(', ')}</td><td class="num">${p.stock.reduce((a, b) => a + b, 0)}${p.stock.some((x) => x < 20) ? '<small class="red" style="color:var(--amber)">tamanho acabando</small>' : ''}</td><td class="num">${p.sold}</td><td><button class="switch ${S.inactive.includes(p.id) ? '' : 'on'}" data-a="toggleprod" data-id="${p.id}" aria-label="Ativar/desativar"></button></td></tr>`).join('')}
+  const ps = sellerProducts();
+  return `${dtop('Produtos', `<button class="btn btn-ghost" data-a="sale">${I.cash(16)} Lançar venda da loja</button><button class="btn btn-primary" data-a="newprod">${I.plus(16)} Cadastrar produto</button>`)}
+    <div class="dcard"><div class="ch"><span class="muted" style="font-size:12.5px">Clique no produto para editar. O estoque baixa sozinho nas vendas online e nas vendas lançadas da loja física.</span></div><div class="table-wrap"><table class="table prodtable"><thead><tr><th>Produto</th><th class="num">Preço</th><th>Grade</th><th class="num">Estoque</th><th class="num">Vendidos</th><th>Ativo</th><th></th></tr></thead><tbody>
+    ${ps.length ? ps.map((p) => { const st = p.stock.reduce((a, b) => a + b, 0); return `<tr data-a="editprod" data-id="${p.id}"><td><div class="prodcell"><div class="thumb">${photo(p, 0, 120)}</div><div><b>${esc(p.name)}</b><small>Ref. ${p.ref} · ${esc(p.type || '')}</small></div></div></td><td class="num">${brl(p.tiers[0][1])}${p.was ? ` <s class="muted" style="font-weight:400">${brl(p.was)}</s>` : ''}<small>${brl(p.tiers[p.tiers.length - 1][1])} na maior faixa</small></td><td>${p.sizes.join(', ')}</td><td class="num">${st}${!st ? '<small style="color:var(--red);font-weight:700">Esgotado</small>' : p.stock.some((x) => x < 20) ? `<small style="color:var(--amber)">${p.sizes.filter((x, i) => p.stock[i] < 20).join(', ')} acabando</small>` : ''}</td><td class="num">${p.sold}</td><td><button class="switch ${S.inactive.includes(p.id) ? '' : 'on'}" data-a="toggleprod" data-id="${p.id}" aria-label="Ativar/desativar"></button></td>
+      <td><div class="rowacts"><button class="btn btn-ghost btn-sm" data-a="sale" data-id="${p.id}" ${st ? '' : 'disabled'}>${I.cash(14)} Vender</button><button class="iconb" data-a="editprod" data-id="${p.id}" title="Editar" aria-label="Editar ${esc(p.name)}">${I.edit(15)}</button><button class="iconb del" data-a="delprod" data-id="${p.id}" title="Excluir" aria-label="Excluir ${esc(p.name)}">${I.trash(15)}</button></div></td></tr>`; }).join('') : `<tr><td colspan="7" class="muted" style="text-align:center;padding:30px">Nenhum produto. Cadastre o primeiro.</td></tr>`}
     </tbody></table></div></div>`;
 }
 function dMensagens() {
   S.ui.dchat ||= S.chats[0].id;
-  return `${dtop('Mensagens')}<div class="dcard chatlayout">
+  return `${dtop('Mensagens')}<div class="infobox">${I.chat(16)}<div><b>Conversas com compradores.</b> Quando um lojista clica em <b>Conversar com a loja</b> no produto ou na sua vitrine, a mensagem cai aqui. Use para tirar dúvida de tamanho, cor, estoque e prazo de envio.</div></div><div class="dcard chatlayout">
     <div class="chatlist">${S.chats.map((c) => `<button class="${S.ui.dchat === c.id ? 'on' : ''}" data-a="dchat" data-id="${c.id}"><span class="avatar" style="width:36px;height:36px;font-size:12px">${c.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span><span style="min-width:0"><b>${c.name}</b><small>${esc(c.msgs[c.msgs.length - 1][1])}</small></span>${c.unread ? `<span class="n">${c.unread}</span>` : ''}</button>`).join('')}</div>
     <div class="chatpane"><div class="ch" style="border-bottom:1px solid var(--line)" id="dchathead"></div><div class="chatmsgs" id="dchatmsgs"></div>
       <div class="quick">${['Temos sim! 😊', 'Despachamos amanhã.', 'Te mando as fotos agora.'].map((q) => `<button data-a="squick">${q}</button>`).join('')}</div>
@@ -1061,37 +1072,145 @@ function drawSellerChat() {
   el.innerHTML = c.msgs.map(([w, t]) => `<div class="msg ${w === 'me' ? 'me' : ''}">${esc(t)}</div>`).join(''); el.scrollTop = el.scrollHeight;
 }
 function dRepasses() {
-  return `${dtop('Repasses')}<div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><small>Saldo a receber</small><b>${brl(6140 + S.sOrders.filter((o) => o.mine).reduce((a, o) => a + o.value, 0))}</b><span>Próximo repasse sexta</span></div><div class="kpi"><small>Recebido no mês</small><b>${brl(33775.40)}</b><span class="up">3 repasses</span></div><div class="kpi"><small>Conta Pix</small><b style="font-size:16px;margin-top:10px">${esc(S.sconf.pix)}</b><span>Titular verificado</span></div></div>
-    <div class="dcard"><div class="ch"><h3>Histórico</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Pedidos</th><th class="num">Valor</th><th>Status</th></tr></thead><tbody>${PAYOUTS.map((p) => `<tr><td><b>${p.date}</b></td><td>${p.orders} pedidos</td><td class="num"><b>${brl(p.value)}</b></td><td><span class="status ${p.status === 'Pago' ? 'enviado' : 'novo'}">${p.status}</span></td></tr>`).join('')}</tbody></table></div></div>`;
+  return `${dtop('Repasses')}<div class="infobox">${I.cash(16)}<div><b>Repasse é o dinheiro das vendas online indo para a sua conta.</b> O comprador paga por Pix ao BrásDireto e o valor fica guardado até você enviar o pedido. Toda sexta transferimos para sua chave Pix o total dos pedidos enviados, já sem a taxa do plano (1%). Vendas do balcão não passam por aqui.</div></div><div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><small>Saldo a receber</small><b>${brl(6140 + S.sOrders.filter((o) => o.mine).reduce((a, o) => a + o.value, 0))}</b><span>Próximo repasse sexta</span></div><div class="kpi"><small>Recebido no mês</small><b>${brl(33775.40)}</b><span class="up">3 repasses</span></div><div class="kpi"><small>Conta Pix</small><b style="font-size:16px;margin-top:10px">${esc(S.sconf.pix)}</b><span>Titular verificado</span></div></div>
+    <div class="dcard"><div class="ch"><h3>Histórico</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Pedidos</th><th class="num">Vendas</th><th class="num">Taxa 1%</th><th class="num">Você recebe</th><th>Status</th></tr></thead><tbody>${PAYOUTS.map((p) => { const g = p.value / 0.99; return `<tr><td><b>${p.date}</b></td><td>${p.orders} pedidos</td><td class="num">${brl(g)}</td><td class="num" style="color:var(--red)">- ${brl(g - p.value)}</td><td class="num"><b>${brl(p.value)}</b></td><td><span class="status ${p.status === 'Pago' ? 'enviado' : 'novo'}">${p.status}</span></td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
 function dConfig() {
-  const c = S.sconf;
-  return `${dtop('Configurações')}<form class="dcard" data-form="sconf" style="padding:22px;max-width:720px" novalidate><h3 style="margin-bottom:16px">Dados da loja</h3>
-    <div class="fields2">${field('name', 'Nome da loja', c.name, '', true)}${field('phone', 'WhatsApp', c.phone, '', true, 'data-mask="phone"')}${field('pix', 'Chave Pix para repasse', c.pix, '', true)}${field('hours', 'Horário de atendimento', c.hours, '', true)}${field('min', 'Pedido mínimo (R$)', c.min, '', true, 'inputmode="numeric"')}</div>
-    <button class="btn btn-primary">Salvar alterações</button></form>`;
+  const c = S.sconf; const ini = (c.name || 'L').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  const F = (n, label, req, ph = '', attrs = '') => field(n, label, c[n] ?? '', ph, req, attrs);
+  const sel = (n, label, opts) => `<div class="field"><label for="f-${n}">${label}</label><select id="f-${n}" name="${n}">${opts.map((o) => `<option ${c[n] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`;
+  return `${dtop('Configurações da loja', `<a class="btn btn-ghost" href="#/loja/${SELLER_ID}">Ver minha vitrine</a>`)}
+  <form class="cfg" data-form="sconf" novalidate>
+    <section class="dcard cfgsec"><div class="cfgh"><span class="n">1</span><div><h3>Identidade da loja</h3><p>É assim que os compradores veem você no marketplace.</p></div></div>
+      <div class="logo-row"><label class="logo-up" id="logoprev">${c.logo ? `<img src="${c.logo}" alt="Logo">` : `<span class="avatar lg">${esc(ini)}</span>`}<input type="file" accept="image/*" data-in="logo" aria-label="Logo da loja"></label>
+        <div><b>Logo da loja</b><p class="muted" style="font-size:12.5px;margin:2px 0 8px">Quadrada, mínimo 400×400 px. PNG ou JPG.</p><span class="btn btn-ghost btn-sm" style="pointer-events:none">${I.upload(14)} Trocar logo</span></div></div>
+      <div class="fields2">${F('name', 'Nome da loja (fantasia)', true)}${sel('segment', 'Segmento principal', ['Feminino', 'Masculino', 'Infantil', 'Plus size', 'Jeans', 'Fitness', 'Moda praia', 'Calçados', 'Acessórios', 'Variado'])}</div>
+      ${F('insta', 'Instagram', false, '@sualoja')}
+      <div class="field"><label for="f-about">Sobre a loja</label><textarea id="f-about" name="about" placeholder="Conte o que a loja vende, há quanto tempo está no Brás…">${esc(c.about || '')}</textarea></div>
+    </section>
+    <section class="dcard cfgsec"><div class="cfgh"><span class="n">2</span><div><h3>Dados da empresa</h3><p>Usados na nota fiscal e na verificação da loja.</p></div></div>
+      ${F('legal', 'Razão social', true, 'Ex.: Casa Lume Confecções Ltda')}
+      <div class="fields2">${F('cnpj', 'CNPJ', true, '00.000.000/0000-00', 'data-mask="cnpj" inputmode="numeric"')}${F('ie', 'Inscrição estadual', false, 'Ou "Isento"')}</div>
+      ${sel('regime', 'Regime tributário', ['MEI', 'Simples Nacional', 'Lucro presumido', 'Lucro real'])}
+    </section>
+    <section class="dcard cfgsec"><div class="cfgh"><span class="n">3</span><div><h3>Responsável</h3><p>Dono ou sócio que responde pela loja.</p></div></div>
+      <div class="fields2">${F('owner', 'Nome completo', true)}${F('cpf', 'CPF', true, '000.000.000-00', 'data-mask="cpf" inputmode="numeric"')}
+        ${F('phone', 'Celular / WhatsApp', true, '(11) 9 0000-0000', 'data-mask="phone" inputmode="tel"')}${F('email', 'E-mail', true, 'voce@sualoja.com.br', 'type="email"')}</div>
+    </section>
+    <section class="dcard cfgsec"><div class="cfgh"><span class="n">4</span><div><h3>Endereço da loja física</h3><p>Digite o CEP que o resto se preenche.</p></div></div>
+      <div class="fields-cep">${F('cep', 'CEP', true, '00000-000', 'data-mask="cep" data-cep="1" inputmode="numeric"')}${F('street', 'Rua', true)}${F('number', 'Número', true)}</div>
+      <div class="fields2">${F('comp', 'Complemento', false, 'Box, galeria, andar')}${F('district', 'Bairro', true)}</div>
+      <div class="fields-city">${F('city', 'Cidade', true)}${F('uf', 'UF', true, 'SP', 'maxlength="2" style="text-transform:uppercase"')}</div>
+    </section>
+    <section class="dcard cfgsec"><div class="cfgh"><span class="n">5</span><div><h3>Atendimento e vendas</h3><p>Regras que aparecem na sua vitrine.</p></div></div>
+      <div class="fields2">${F('tel', 'Telefone fixo', false, '(11) 3333-0000', 'data-mask="phone" inputmode="tel"')}${F('hours', 'Horário de atendimento', true, 'Seg a sáb · 7h às 17h')}
+        ${F('min', 'Pedido mínimo (R$)', true, '300', 'inputmode="numeric"')}${sel('ship', 'Prazo para despachar', ['No mesmo dia', 'Até 1 dia útil', 'Até 2 dias úteis', 'Até 3 dias úteis'])}</div>
+    </section>
+    <section class="dcard cfgsec"><div class="cfgh"><span class="n">6</span><div><h3>Recebimento</h3><p>Conta que recebe os repasses das vendas online. Precisa ser do mesmo CNPJ ou CPF do responsável.</p></div></div>
+      <div class="fields2">${sel('pixType', 'Tipo de chave Pix', ['CNPJ', 'CPF', 'E-mail', 'Celular', 'Chave aleatória'])}${F('pix', 'Chave Pix', true)}
+        ${F('bank', 'Banco', false, 'Ex.: Itaú')}${F('holder', 'Titular da conta', true)}</div>
+    </section>
+    <div class="cfgsave"><span class="muted">Dados de exemplo. Nada é enviado de verdade.</span><button class="btn btn-primary">Salvar alterações</button></div>
+  </form>`;
 }
 function sellerOrderModal(id) {
   const o = S.sOrders.find((x) => String(x.id) === String(id)); if (!o) return;
   const next = { novo: ['separando', 'Começar separação'], separando: ['enviado', 'Marcar como enviado'] }[o.status];
   openModal(`<div class="mh"><h3>Pedido #${o.id}</h3><button class="x" data-a="close">${I.x()}</button></div>
     <div class="mb"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div><b>${esc(o.buyer)}</b><div class="muted" style="font-size:13px">${esc(o.city)} · ${o.delivery}</div></div><span class="status ${o.status}">${statusLabel[o.status]}</span></div>
-      ${o.items.map(([n, c, g]) => `<div class="tipbox" style="margin-bottom:8px"><b>${n}</b> · ${c}<div>Grade: ${g}</div></div>`).join('')}
+      ${o.items.map(([n, c, g], i) => { const p = itemProd(o, i); return `<div class="oline">${p ? `<div class="othumb">${photo(p, 0, 160)}</div>` : ''}<div><b>${esc(n)}</b>${c && c !== '—' ? ` · ${esc(c)}` : ''}<div class="muted">Grade: ${g}</div></div></div>`; }).join('')}
       <div class="sumrow" style="margin-top:12px"><span>${o.pcs} peças</span><b>${brl(o.value)}</b></div>
-      <div class="note">${I.shield(14)} Pagamento confirmado. Repasse liberado após o envio.</div></div>
-    <div class="mf"><button class="btn btn-ghost" data-a="close">Fechar</button>${next ? `<button class="btn btn-primary" data-a="advance" data-id="${o.id}">${next[1]}</button>` : `<span class="green" style="font-weight:700;align-self:center">${I.check(14)} Enviado</span>`}</div>`);
+      <div class="note">${I.shield(14)} ${o.status === 'balcao' ? 'Venda feita na loja física. Estoque já baixado. Não entra no repasse.' : 'Pagamento confirmado. Repasse liberado após o envio.'}</div></div>
+    <div class="mf"><button class="btn btn-ghost" data-a="close">Fechar</button>${next ? `<button class="btn btn-primary" data-a="advance" data-id="${o.id}">${next[1]}</button>` : `<span class="green" style="font-weight:700;align-self:center">${I.check(14)} ${o.status === 'balcao' ? 'Venda concluída' : 'Enviado'}</span>`}</div>`);
 }
-function newProductModal() {
-  openModal(`<div class="mh"><h3>Cadastrar produto</h3><button class="x" data-a="close">${I.x()}</button></div>
-    <form class="mb" data-form="newprod" novalidate>
-      <label class="upload" id="upl">${I.upload()}<div style="margin-top:6px"><b>Envie uma foto</b> ou arraste aqui</div><small>JPG ou PNG · opcional</small><input type="file" accept="image/*" data-in="upload"></label>
-      <div style="margin-top:14px">${field('name', 'Nome do produto', '', 'Ex.: Vestido longo estampado', true)}</div>
-      <div class="fields2"><div class="field"><label for="f-cat">Categoria</label><select id="f-cat" name="cat">${CATEGORIES.map((c) => `<option value="${c.slug}">${c.name}</option>`).join('')}</select></div>
-        <div class="field"><label for="f-icon">Tipo</label><select id="f-icon" name="icon"><option value="dress">Vestido</option><option value="tee">Blusa / camiseta</option><option value="pants">Calça</option><option value="skirt">Saia</option><option value="jacket">Jaqueta</option><option value="shorts">Shorts</option></select></div>
-        ${field('price', 'Preço por peça (R$)', '', '39,90', true, 'inputmode="decimal"')}${field('min', 'Mínimo de peças', '6', '6', true, 'inputmode="numeric"')}</div>
-      <div class="field"><label>Tamanhos</label><div class="chips">${['PP', 'P', 'M', 'G', 'GG', 'XG'].map((s) => `<label class="chip"><input type="checkbox" name="sz" value="${s}" ${['P', 'M', 'G', 'GG'].includes(s) ? 'checked' : ''} style="accent-color:var(--blue)"> ${s}</label>`).join('')}</div></div>
-      <p class="muted" style="font-size:12.5px;margin-bottom:14px">As faixas de 24+ e 60+ peças recebem 10% e 18% de desconto automaticamente.</p>
-      <button class="btn btn-primary btn-block">Publicar no marketplace</button>
+/* ---- Produtos do lojista: cadastro, edição, exclusão e venda no balcão ---- */
+const sellerProducts = () => allProducts().filter((p) => p.store === SELLER_ID && !S.deleted.includes(p.id));
+const SYS_OPTS = [['letras', 'Letras (PP ao XG)'], ['jeans', 'Numeração de roupa (34 ao 50)'], ['plus', 'Plus size (G1 ao G4)'], ['infantil', 'Infantil (RN ao 16)'], ['calcados', 'Calçado adulto (33 ao 44)'], ['calcados-inf', 'Calçado infantil (18 ao 33)'], ['unico', 'Tamanho único']];
+const iconFor = (dept, type = '') => {
+  const t = norm(type);
+  if (dept === 'calcados') return /sandal|chinel|rasteir/.test(t) ? 'sandal' : 'shoe';
+  if (dept === 'moda-praia') return /saida/.test(t) ? 'dress' : 'bikini';
+  if (dept === 'acessorios') return /oculos/.test(t) ? 'glasses' : 'bag';
+  if (/vestid|macac/.test(t)) return 'dress'; if (/saia/.test(t)) return 'skirt'; if (/calca|legging/.test(t) || dept === 'jeans') return /jaquet/.test(t) ? 'jacket' : /bermud|short/.test(t) ? 'shorts' : 'pants';
+  if (/jaquet|casac|moleto/.test(t)) return 'jacket'; if (/bermud|short/.test(t)) return 'shorts'; if (/conjunt/.test(t) || dept === 'fitness') return 'set'; if (/camisa|polo/.test(t)) return 'shirt'; if (/body/.test(t)) return 'body';
+  return 'tee';
+};
+function persistProd(p) {
+  if (!S.custom.includes(p)) {
+    const keep = ['name', 'pub', 'dept', 'type', 'sub', 'cats', 'icon', 'tiers', 'sizes', 'stock', 'sys', 'desc', 'was', 'photoData', 'sold'];
+    S.edits[p.id] = Object.fromEntries(keep.map((k) => [k, p[k] ?? null]));
+  }
+  save();
+}
+function sizeBlock(sys, p) {
+  const list = SIZE_SYS[sys].order.filter((s) => sys !== 'calcados' || !s.includes('/') || p?.sizes.includes(s));
+  return `<div class="szedit">${list.map((s) => { const i = p && p.sizeSys === sys ? p.sizes.indexOf(s) : -1; const on = p ? i >= 0 : (sys === 'letras' ? ['P', 'M', 'G', 'GG'].includes(s) : sys === 'unico' || ['36', '38', '40', '42'].includes(s)); return `<label class="szed"><input type="checkbox" name="sz" value="${s}" ${on ? 'checked' : ''}><b>${s}</b><input class="stq" name="st:${s}" value="${i >= 0 ? p.stock[i] : 50}" inputmode="numeric" aria-label="Estoque do ${s}"></label>`; }).join('')}</div><p class="muted" style="font-size:12px;margin-top:6px">Marque os tamanhos que você vende e informe o estoque de cada um.</p>`;
+}
+function productModal(id) {
+  const p = id ? product(id) : null; S.ui.upload = null;
+  S.ui.pm = { id: p?.id || null, sys: p?.sizeSys || 'letras' };
+  const types = [...new Set(allProducts().map((x) => x.type).filter(Boolean))].sort();
+  const src = p ? (p.photoData || (p.photos?.length ? img(p.photos[0], 400) : '')) : '';
+  openModal(`<div class="mh"><h3>${p ? 'Editar produto' : 'Cadastrar produto'}</h3><button class="x" data-a="close">${I.x()}</button></div>
+    <form class="mb" data-form="prod" novalidate>
+      <div class="pm-top">
+        <label class="upload pm-photo" id="upl">${src ? `<img src="${src}" alt="">` : `${I.upload()}<div style="margin-top:6px"><b>Enviar foto</b></div><small>JPG ou PNG</small>`}<input type="file" accept="image/*" data-in="upload" aria-label="Foto do produto"></label>
+        <div style="min-width:0">${field('name', 'Nome do produto', p?.name || '', 'Ex.: Vestido longo estampado', true)}
+          <div class="field"><label>Para quem</label><div class="chips">${PUBLICS.map(([k, n]) => `<label class="chip"><input type="checkbox" name="pub" value="${k}" ${(p ? p.pub.includes(k) : k === 'feminino') ? 'checked' : ''} style="accent-color:var(--blue)"> ${n}</label>`).join('')}</div></div></div>
+      </div>
+      <div class="fields2"><div class="field"><label for="f-dept">Departamento</label><select id="f-dept" name="dept">${DEPTS.map(([k, n]) => `<option value="${k}" ${p?.dept === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        ${field('type', 'Tipo', p?.type || '', 'Ex.: Vestidos, Tênis, Bolsas', true, 'list="typelist"')}<datalist id="typelist">${types.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+        ${field('price', 'Preço por peça (R$)', p ? p.tiers[0][1].toFixed(2).replace('.', ',') : '', '39,90', true, 'inputmode="decimal"')}${field('was', 'Preço antes (opcional)', p?.was ? p.was.toFixed(2).replace('.', ',') : '', 'Preencha para mostrar desconto', false, 'inputmode="decimal"')}
+        ${field('min', 'Mínimo de peças', p ? minQty(p) : '6', '6', true, 'inputmode="numeric"')}
+        <div class="field"><label for="f-sys">Tipo de grade</label><select id="f-sys" name="sys" data-in="psys">${SYS_OPTS.map(([k, n]) => `<option value="${k}" ${S.ui.pm.sys === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+      <div class="field"><label>Tamanhos e estoque</label><div id="szblock">${sizeBlock(S.ui.pm.sys, p)}</div></div>
+      <div class="field"><label for="f-desc">Descrição</label><textarea id="f-desc" name="desc" placeholder="Tecido, caimento, medidas…">${esc(p?.desc || '')}</textarea></div>
+      <p class="muted" style="font-size:12.5px;margin-bottom:14px">Acima de 24 e de 60 peças o preço cai 10% e 18% automaticamente.</p>
+      <div class="pm-actions">${p ? `<button type="button" class="btn btn-ghost danger" data-a="delprod" data-id="${p.id}">${I.trash(15)} Excluir</button>` : '<span></span>'}<button class="btn btn-primary">${p ? 'Salvar alterações' : 'Publicar no marketplace'}</button></div>
+    </form>`, 640);
+}
+function delProdModal(id) {
+  const p = product(id);
+  openModal(`<div class="mh"><h3>Excluir produto?</h3><button class="x" data-a="close">${I.x()}</button></div>
+    <div class="mb"><div class="prodcell" style="margin-bottom:14px"><div class="thumb" style="width:56px;height:56px;border-radius:10px;overflow:hidden;position:relative">${photo(p, 0, 160)}</div><div><b>${esc(p.name)}</b><small class="muted" style="display:block">Ref. ${p.ref} · ${p.stock.reduce((a, b) => a + b, 0)} peças em estoque</small></div></div>
+      <p class="muted" style="font-size:14px">O produto sai da vitrine e do seu painel. Pedidos já feitos não mudam.</p>
+      <div class="tipbox">Vai voltar a ter? Use o botão <b>Ativo</b> para pausar em vez de excluir.</div></div>
+    <div class="mf"><button class="btn btn-ghost" data-a="close">Cancelar</button><button class="btn btn-danger" data-a="delprodok" data-id="${p.id}">Excluir produto</button></div>`, 480);
+}
+function saleBlock(p) {
+  const g = S.ui.sale.grade;
+  return `<div class="salegrid">${p.sizes.map((s, i) => `<label class="salecell ${p.stock[i] ? '' : 'out'}"><b>${s}</b><input data-in="saleq" data-s="${s}" name="q:${s}" value="${g[s] || ''}" placeholder="0" inputmode="numeric" ${p.stock[i] ? '' : 'disabled'}><small>${p.stock[i] ? `${p.stock[i]} em estoque` : 'Esgotado'}</small></label>`).join('')}</div>`;
+}
+function saleTotals() {
+  const sl = S.ui.sale; const p = product(sl.pid); const q = qtyOf(sl.grade);
+  if (!sl.manual) { const pr = $('#f-sprice'); if (pr) pr.value = String(unitPrice(p, Math.max(q, 1)).toFixed(2)).replace('.', ','); }
+  const u = pnum($('#f-sprice')?.value) || 0;
+  const t = $('#saletot'); if (t) t.innerHTML = `<span>${plural(q, 'peça', 'peças')}</span><b>${brl(q * u)}</b>`;
+  const b = $('#salebtn'); if (b) b.disabled = !q;
+}
+function saleModal(pid) {
+  const ps = sellerProducts(); const p = product(pid) || ps[0];
+  S.ui.sale = { pid: p.id, grade: {}, manual: false };
+  openModal(`<div class="mh"><h3>Lançar venda da loja física</h3><button class="x" data-a="close">${I.x()}</button></div>
+    <form class="mb" data-form="sale" novalidate>
+      <p class="muted" style="font-size:13.5px;margin-bottom:14px">Vendeu no balcão? Lance aqui. O estoque baixa na hora e a venda entra no seu relatório.</p>
+      <div class="field"><label for="f-spid">Produto</label><select id="f-spid" name="pid" data-in="salep">${ps.map((x) => `<option value="${x.id}" ${x.id === p.id ? 'selected' : ''}>${esc(x.name)} · Ref. ${x.ref}</option>`).join('')}</select></div>
+      <div class="field"><label>Quantidade por tamanho</label><div id="saleblock">${saleBlock(p)}</div></div>
+      <div class="fields2">${field('sprice', 'Preço por peça (R$)', '', '', true, 'inputmode="decimal" data-in="saleprice"')}
+        <div class="field"><label for="f-spay">Pagamento</label><select id="f-spay" name="pay">${['Dinheiro', 'Pix', 'Cartão de débito', 'Cartão de crédito', 'Fiado / a prazo'].map((x) => `<option>${x}</option>`).join('')}</select></div></div>
+      ${field('buyer', 'Cliente (opcional)', '', 'Ex.: Loja Bella, Dona Maria', false)}
+      <div class="sumrow saletot" id="saletot"></div>
+      <button class="btn btn-primary btn-block" id="salebtn" disabled>${I.check(15)} Lançar venda</button>
     </form>`, 560);
+  saleTotals();
+}
+function lookupCep(v) {
+  const cep = v.replace(/\D/g, ''); if (cep.length !== 8) return;
+  const fill = (r) => { [['street', r.logradouro], ['district', r.bairro], ['city', r.localidade], ['uf', r.uf]].forEach(([k, x]) => { const el = $('#f-' + k); if (el && x) { el.value = x; el.closest('.field')?.classList.remove('invalid'); } }); $('#f-number')?.focus(); };
+  const local = { '03008': ['Rua Maria Marcolina'], '03012': ['Rua Oriente'], '03013': ['Rua Silva Teles'], '03016': ['Rua Tiers'], '03030': ['Rua Bresser'], '03011': ['Rua Miller'] }[cep.slice(0, 5)];
+  const off = () => fill({ logradouro: local?.[0] || '', bairro: 'Brás', localidade: 'São Paulo', uf: 'SP' });
+  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 3500);
+  fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: ctl.signal }).then((r) => r.json()).then((r) => (r.erro ? (cep.startsWith('030') ? off() : toast('CEP não encontrado')) : fill(r))).catch(() => cep.startsWith('030') && off());
 }
 
 /* ============ Router ============ */
@@ -1194,7 +1313,11 @@ const A = {
   sorder: (el) => sellerOrderModal(el.dataset.id),
   advance: (el) => { const o = S.sOrders.find((x) => String(x.id) === el.dataset.id); o.status = o.status === 'novo' ? 'separando' : 'enviado'; save(); closeModal(); toast(o.status === 'enviado' ? `Pedido #${o.id} enviado. Repasse liberado!` : `Pedido #${o.id} em separação`); render(); },
   restock: (el) => { const p = product('vestido-midi-alcinha'); p.stock[3] += 60; el.disabled = true; el.textContent = 'Estoque reposto ✓'; el.previousElementSibling.innerHTML = '<b>Tudo certo!</b> GG do vestido midi agora com ' + p.stock[3] + ' peças.'; toast('Estoque atualizado'); },
-  newprod: newProductModal,
+  newprod: () => productModal(),
+  editprod: (el) => productModal(el.dataset.id),
+  delprod: (el) => delProdModal(el.dataset.id),
+  delprodok: (el) => { const id = el.dataset.id; const p = product(id); S.deleted.push(id); S.cart = S.cart.filter((l) => l.pid !== id); if (S.buy?.lines.some((l) => l.pid === id)) S.buy = null; save(); closeModal(); toast(`${p.name} foi excluído`); render(); },
+  sale: (el) => saleModal(el.dataset.id),
   pwchange: () => { const a = $('#pf-pw'); const b = $('#pf-pw2'); if (!a.value || b.value.length < 8) return toast('Informe a senha atual e uma nova com 8 caracteres'); a.value = b.value = ''; toast('Senha alterada'); },
   toggleprod: (el) => { const id = el.dataset.id; const i = S.inactive.indexOf(id); if (i >= 0) S.inactive.splice(i, 1); else S.inactive.push(id); el.classList.toggle('on'); save(); toast(i >= 0 ? 'Produto ativado na vitrine' : 'Produto pausado'); },
   dchat: (el) => { S.ui.dchat = el.dataset.id; render(); },
@@ -1216,13 +1339,17 @@ const masks = {
   cnpj: (v) => { v = v.replace(/\D/g, '').slice(0, 14); return v.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2'); },
   phone: (v) => { v = v.replace(/\D/g, '').slice(0, 11); return v.length > 10 ? v.replace(/^(\d{2})(\d)(\d{4})(\d{0,4})/, '($1) $2 $3-$4') : v.replace(/^(\d{2})(\d{0,4})(\d{0,4})/, (m, a, b, c) => `(${a}) ${b}${c ? '-' + c : ''}`); },
   cep: (v) => v.replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2'),
+  cpf: (v) => v.replace(/\D/g, '').slice(0, 11).replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'),
 };
 document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.mask) { el.value = masks[el.dataset.mask](el.value); el.closest('.field')?.classList.remove('invalid'); }
   else el.closest?.('.field')?.classList.remove('invalid');
   if (el.id === 'q') suggest(el.value);
+  if (el.dataset.cep) lookupCep(el.value);
   const k = el.dataset.in; if (!k) return;
+  if (k === 'saleq') { const p = product(S.ui.sale.pid); const max = p.stock[p.sizes.indexOf(el.dataset.s)]; let v = parseInt(el.value.replace(/\D/g, '')) || 0; if (v > max) { v = max; el.value = v; toast(`Só tem ${max} no ${el.dataset.s}`); } S.ui.sale.grade[el.dataset.s] = v; saleTotals(); }
+  if (k === 'saleprice') { S.ui.sale.manual = true; saleTotals(); }
   if (k === 'grade') { const g = S.ui[el.dataset.ctx]; const p = product(g.pid); const max = p.stock[p.sizes.indexOf(el.dataset.s)]; g.grade[el.dataset.s] = Math.max(0, Math.min(max, parseInt(el.value.replace(/\D/g, '')) || 0)); refreshGrade(el.dataset.ctx); }
 });
 document.addEventListener('change', (e) => {
@@ -1230,6 +1357,13 @@ document.addEventListener('change', (e) => {
   if (k === 'fmin' || k === 'fmax') { S.ui.f[k.slice(1)] = el.value.replace(/[^\d,.]/g, ''); S.ui.f.band = ''; drawListing(); }
   if (k === 'fsort') { S.ui.f.sort = el.value; drawListing(); }
   if (k === 'grade') el.value = S.ui[el.dataset.ctx].grade[el.dataset.s] || 0;
+  if (k === 'psys') { S.ui.pm.sys = el.value; const p = S.ui.pm.id ? product(S.ui.pm.id) : null; $('#szblock').innerHTML = sizeBlock(el.value, p); }
+  if (k === 'salep') { S.ui.sale = { pid: el.value, grade: {}, manual: false }; $('#saleblock').innerHTML = saleBlock(product(el.value)); saleTotals(); }
+  if (k === 'logo' && el.files[0]) {
+    const r = new FileReader();
+    r.onload = () => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); const z = Math.min(im.width, im.height); c.width = c.height = 300; c.getContext('2d').drawImage(im, (im.width - z) / 2, (im.height - z) / 2, z, z, 0, 0, 300, 300); S.ui.logo = c.toDataURL('image/jpeg', .85); $('#logoprev').querySelector('img, .avatar').outerHTML = `<img src="${S.ui.logo}" alt="Logo">`; }; im.src = r.result; };
+    r.readAsDataURL(el.files[0]);
+  }
   if (k === 'upload' && el.files[0]) {
     const r = new FileReader();
     r.onload = () => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); const sc = Math.min(1, 600 / im.width); c.width = im.width * sc; c.height = im.height * sc; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); S.ui.upload = c.toDataURL('image/jpeg', .78); $('#upl').innerHTML = `<img src="${S.ui.upload}" alt="">`; }; im.src = r.result; };
@@ -1244,6 +1378,8 @@ function validate(form) {
   $$('[required]', form).forEach((i) => {
     let bad = !i.value.trim();
     if (!bad && i.dataset.mask === 'cnpj') bad = i.value.replace(/\D/g, '').length < 11;
+    if (!bad && i.dataset.mask === 'cpf') bad = i.value.replace(/\D/g, '').length < 11;
+    if (!bad && i.dataset.mask === 'cep') bad = i.value.replace(/\D/g, '').length < 8;
     if (!bad && i.dataset.mask === 'phone') bad = i.value.replace(/\D/g, '').length < 10;
     if (!bad && i.type === 'email') bad = !/^\S+@\S+\.\S+$/.test(i.value);
     if (bad) { ok = false; const f = i.closest('.field'); f.classList.add('invalid'); const m = f.querySelector('.err-msg'); if (m) m.textContent = !i.value.trim() ? 'Preencha este campo' : 'Confira o formato'; }
@@ -1267,14 +1403,33 @@ const FORMS = {
   seller: (f) => { if (!validate(f)) return; const d = formData(f); toast(`Cadastro da ${d.store} enviado! Veja como fica seu painel`); setTimeout(() => (location.hash = '#/painel'), 900); },
   chat: (f) => { sendChat(f.m.value); f.reset(); },
   schat: (f) => { sendChat(f.m.value, true); f.reset(); },
-  sconf: (f) => { if (!validate(f)) return; const d = formData(f); S.sconf = { ...d, min: parseInt(d.min) || 300 }; save(); toast('Configurações salvas'); render(); },
-  newprod: (f) => {
-    if (!validate(f)) return; const d = formData(f); const price = parseFloat(String(d.price).replace(',', '.')); if (!price) { f.price.closest('.field').classList.add('invalid'); return; }
-    const sizes = $$('input[name=sz]:checked', f).map((i) => i.value); const mn = parseInt(d.min) || 6;
-    const p = { id: 'novo-' + uid(), name: d.name, store: SELLER_ID, cats: [d.cat], sub: cat(d.cat).name, icon: d.icon, ref: 'CL-' + Math.floor(3000 + Math.random() * 999), fabric: 'Informada pela loja', badge: 'Novidade', tiers: [[mn, price], [24, +(price * .9).toFixed(2)], [60, +(price * .82).toFixed(2)]], sizes: sizes.length ? sizes : ['Único'], stock: (sizes.length ? sizes : [1]).map(() => 50), colors: [{ name: 'Única', hex: cat(d.cat).color }], photos: [], photoData: S.ui.upload || null, sold: 0, desc: 'Produto cadastrado agora pelo painel da loja.', length: '—' };
-    enrich(p); S.custom.push(p); S.ui.upload = null; save(); closeModal(); toast('Produto publicado no marketplace', ['Ver na vitrine', `#/p/${p.id}`]);
-    if (S.route.name === 'painel') { location.hash = '#/painel/produtos'; render(); }
+  sconf: (f) => { if (!validate(f)) return toast('Confira os campos marcados'); const d = formData(f); delete d.undefined; S.sconf = { ...S.sconf, ...d, uf: (d.uf || '').toUpperCase(), min: parseInt(d.min) || 300, logo: S.ui.logo || S.sconf.logo }; S.ui.logo = null; save(); toast('Dados da loja salvos'); render(); },
+  prod: (f) => {
+    if (!validate(f)) return; const d = formData(f); const price = pnum(d.price);
+    if (!price) { f.price.closest('.field').classList.add('invalid'); return; }
+    const pubs = $$('input[name=pub]:checked', f).map((i) => i.value); if (!pubs.length) return toast('Marque para quem é o produto');
+    let sizes = $$('input[name=sz]:checked', f).map((i) => i.value); if (!sizes.length) return toast('Marque pelo menos um tamanho');
+    const stock = sizes.map((x) => Math.max(0, parseInt(f.elements['st:' + x].value) || 0));
+    const mn = parseInt(d.min) || 6; const was = pnum(d.was); const pm = S.ui.pm;
+    const p = pm.id ? product(pm.id) : { id: 'novo-' + uid(), store: SELLER_ID, ref: 'CL-' + Math.floor(3000 + Math.random() * 999), fabric: 'Informada pela loja', badge: 'Novidade', colors: [{ name: 'Única', hex: '#9aa3ae' }], photos: [], sold: 0, length: '—' };
+    const t1 = p.tiers?.[1]?.[0] || 24; const t2 = p.tiers?.[2]?.[0] || 60; const type = d.type.trim();
+    Object.assign(p, { name: d.name.trim(), pub: pubs, dept: d.dept, type, sub: type, cats: [pubs[0], d.dept], icon: iconFor(d.dept, type), sys: pm.sys, sizes, stock, desc: d.desc.trim() || 'Produto cadastrado pelo painel da loja.', tiers: [[mn, price], [Math.max(t1, mn + 1), +(price * .9).toFixed(2)], [Math.max(t2, mn + 2), +(price * .82).toFixed(2)]] });
+    if (was > price) p.was = was; else delete p.was;
+    if (S.ui.upload) p.photoData = S.ui.upload; S.ui.upload = null; enrich(p);
+    if (!pm.id) S.custom.push(p); persistProd(p); closeModal();
+    toast(pm.id ? 'Produto atualizado' : 'Produto publicado no marketplace', ['Ver na vitrine', `#/p/${p.id}`]);
+    if (S.route.name === 'painel') { if (!pm.id) location.hash = '#/painel/produtos'; render(); }
   },
+  sale: (f) => {
+    const sl = S.ui.sale; const p = product(sl.pid); const q = qtyOf(sl.grade); const u = pnum(f.sprice.value);
+    if (!q) return toast('Informe a quantidade vendida'); if (!u) { f.sprice.closest('.field').classList.add('invalid'); return; }
+    for (const [sz, n] of Object.entries(sl.grade)) p.stock[p.sizes.indexOf(sz)] -= n;
+    p.sold += q; persistProd(p);
+    const id = Math.max(...S.sOrders.map((o) => +o.id)) + 1;
+    S.sOrders.unshift({ id, pid: p.id, buyer: f.buyer.value.trim() || 'Cliente do balcão', city: `Loja física · ${f.pay.value}`, pcs: q, value: +(q * u).toFixed(2), delivery: 'Balcão', status: 'balcao', date: 'Agora', items: [[p.name, '—', gradeText(cleanGrade(sl.grade))]] });
+    save(); closeModal(); toast(`Venda lançada: ${plural(q, 'peça', 'peças')}. Estoque atualizado`); render();
+  },
+
 };
 document.addEventListener('submit', (e) => { const f = e.target; const fn = FORMS[f.dataset.form]; if (!fn) return; e.preventDefault(); fn(f); });
 

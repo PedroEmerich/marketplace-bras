@@ -22,6 +22,7 @@ export const I = {
   x: (z) => s('<path d="M6 6l12 12M18 6 6 18"/>', z),
   plus: (z) => s('<path d="M12 5v14M5 12h14"/>', z),
   minus: (z) => s('<path d="M5 12h14"/>', z),
+  edit: (z = 15) => s('<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m14 6 4 4"/>', z),
   trash: (z = 15) => s('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', z),
   arrow: (z) => s('<path d="M5 12h14M13 6l6 6-6 6"/>', z),
   back: (z) => s('<path d="M19 12H5M11 6l-6 6 6 6"/>', z),
