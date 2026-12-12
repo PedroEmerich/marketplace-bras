@@ -986,6 +986,7 @@ function sendChat(text, isSeller) {
 const SELLER_ID = 'casa-lume';
 function dashboard(route) {
   const tab = route.params[0] || 'visao';
+  if (tab === 'mensagens') { S.ui.dchat ||= S.chats[0].id; const c = S.chats.find((x) => x.id === S.ui.dchat); if (c?.unread) { c.unread = 0; save(); } }
   const newCount = S.sOrders.filter((o) => o.status === 'novo').length;
   const nav = [['visao', 'Visão geral', I.dash(17)], ['pedidos', 'Pedidos', I.bag(17), newCount], ['produtos', 'Produtos', I.box(17)], ['mensagens', 'Mensagens', I.chat(17), S.chats.reduce((a, c) => a + c.unread, 0)], ['repasses', 'Repasses', I.cash(17)], ['config', 'Configurações', I.cog(17)]];
   const body = { visao: dVisao, pedidos: dPedidos, produtos: dProdutos, mensagens: dMensagens, repasses: dRepasses, config: dConfig }[tab] || dVisao;
@@ -1065,8 +1066,15 @@ function dMensagens() {
   </div>`;
 }
 dashboard.mount = () => {
-  if ((S.route.params[0] || 'visao') === 'mensagens') { const c = S.chats.find((x) => x.id === S.ui.dchat); if (c?.unread) { c.unread = 0; save(); } drawSellerChat(); }
+  if ((S.route.params[0] || 'visao') === 'mensagens') { const c = S.chats.find((x) => x.id === S.ui.dchat); if (c?.unread) { c.unread = 0; save(); } fitChat(); drawSellerChat(); }
 };
+// Chat da loja ocupa a altura da tela, sem rolar a página
+function fitChat() {
+  const el = $('.chatlayout'); if (!el) return;
+  if (innerWidth <= 900) { el.style.height = ''; return; }
+  el.style.height = Math.max(420, innerHeight - el.getBoundingClientRect().top - scrollY - 26) + 'px';
+}
+addEventListener('resize', fitChat);
 function drawSellerChat() {
   const c = S.chats.find((x) => x.id === S.ui.dchat); const h = $('#dchathead'); const el = $('#dchatmsgs'); if (!c || !el) return;
   h.innerHTML = `<div><b>${c.name}</b><div class="muted" style="font-size:12px">${c.city}</div></div>`;
