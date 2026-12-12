@@ -138,7 +138,6 @@ function header(route) {
           <div class="suggest" id="suggest"></div>
         </div>
         <nav class="hactions">
-          <a href="#/vender" class="hide-sm">Quero vender</a>
           ${S.user ? `<a href="#/pedidos">${I.user(18)}<span class="hide-sm">${esc(S.user.name.split(' ')[0])}</span></a>` : `<a href="#/entrar">${I.user(18)}<span class="hide-sm">Entrar</span></a>`}
           <button class="cart-btn" data-a="drawer" aria-label="Abrir meu pedido">${I.bag(19)}<span class="count" id="ccount" ${cartCount() ? '' : 'hidden'}>${cartCount()}</span></button>
         </nav>
@@ -339,21 +338,6 @@ function home() {
     <section class="section">
       <div class="section-head"><h2>Lojas em destaque no Brás</h2><a class="link" href="#/lojas">Ver todas as lojas</a></div>
       <div class="stores">${STORES.slice(0, 4).map(scard).join('')}</div>
-    </section>
-
-    <section class="section how" id="como">
-      <h2>Como funciona</h2>
-      <div class="steps">
-        <div><span class="n">01</span><b>Cadastre sua loja</b><p>Informe o CNPJ ou MEI e libere os preços de revenda.</p></div>
-        <div><span class="n">02</span><b>Monte o pedido</b><p>Compre de várias lojas no mesmo carrinho e escolha a grade de cada peça.</p></div>
-        <div><span class="n">03</span><b>Pague com Pix</b><p>O valor fica protegido até a loja separar e despachar seu pedido.</p></div>
-        <div><span class="n">04</span><b>Receba tudo junto</b><p>Na sua excursão, por transportadora ou retirando no Brás.</p></div>
-      </div>
-    </section>
-
-    <section class="section sell-cta">
-      <div><h2>Tem loja no Brás? Venda para lojistas do Brasil inteiro.</h2><p>Cadastre seus produtos, receba pedidos já pagos e acompanhe tudo pelo painel.</p></div>
-      <a class="btn btn-white" href="#/vender" style="position:relative;z-index:2">Cadastrar minha loja</a>
     </section>
   </div></div>`;
 }
@@ -722,10 +706,12 @@ function sellPage() {
         <div class="feat"><span class="ic">${I.trend(18)}</span><b>Painel de vendas</b><p>Pedidos, estoque por tamanho, mais vendidos e alertas de reposição.</p></div>
         <div class="feat"><span class="ic">${I.shield(18)}</span><b>Selo de loja verificada</b><p>Endereço físico conferido. Mais confiança, mais conversão.</p></div>
       </div></section>
-    <section class="section"><div class="section-head"><h2>Taxas simples, sem mensalidade surpresa</h2></div>
+    <section class="section"><div class="section-head"><div><h2>Taxas baixas, sem mensalidade</h2><p>Você só paga quando vende. Sem fidelidade, cancele quando quiser.</p></div></div>
       <div class="pricing">
-        <div class="plan"><h3>Essencial</h3><div class="p">12% <small>por venda</small></div><p class="muted">Para começar a vender online sem custo fixo.</p><ul><li>${I.check(15)} Até 50 produtos ativos</li><li>${I.check(15)} Repasse D+2 após envio</li><li>${I.check(15)} Chat com compradores</li></ul><a class="btn btn-ghost btn-block" href="#vform" data-a="scroll" data-t="vform">Começar grátis</a></div>
-        <div class="plan hl"><h3>Profissional</h3><div class="p">8% <small>+ R$ 149/mês</small></div><p class="muted">Para lojas com alto giro e várias coleções.</p><ul><li>${I.check(15)} Produtos ilimitados</li><li>${I.check(15)} Destaque na busca e nas Ofertas do dia</li><li>${I.check(15)} Repasse D+1 e relatórios avançados</li></ul><a class="btn btn-primary btn-block" href="#vform" data-a="scroll" data-t="vform">Quero o Profissional</a></div>
+        <div class="plan hl"><h3>Inicial</h3><div class="p">1% <small>por venda</small></div><p class="muted">Para entrar no online sem custo fixo e sem risco.</p><ul><li>${I.check(15)} Sem mensalidade e sem taxa de adesão</li><li>${I.check(15)} Até 200 produtos ativos</li><li>${I.check(15)} Repasse D+2 após o envio</li><li>${I.check(15)} Chat com compradores e painel de pedidos</li></ul>
+          <div class="tipbox" style="margin:-4px 0 18px">Exemplo: loja que vende <b>R$ 200 mil</b> no mês paga <b>R$ 2 mil</b>.</div><a class="btn btn-primary btn-block" href="#vform" data-a="scroll" data-t="vform">Começar com 1%</a></div>
+        <div class="plan"><h3>Destaque</h3><div class="p">2% <small>por venda</small></div><p class="muted">Para lojas com alto giro que querem vender mais.</p><ul><li>${I.check(15)} Tudo do Inicial, sem mensalidade</li><li>${I.check(15)} Produtos ilimitados</li><li>${I.check(15)} Destaque na busca e nas Ofertas do dia</li><li>${I.check(15)} Repasse D+1 e relatórios avançados</li></ul>
+          <div class="tipbox" style="margin:-4px 0 18px">Mesma loja de <b>R$ 200 mil</b> no mês: <b>R$ 4 mil</b>, com mais visibilidade.</div><a class="btn btn-ghost btn-block" href="#vform" data-a="scroll" data-t="vform">Quero o Destaque</a></div>
       </div></section>
     <section class="section" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;align-items:start">
       <div class="faq"><h2 style="font-size:23px;margin-bottom:16px">Perguntas frequentes</h2>
@@ -744,8 +730,18 @@ function sellPage() {
   </div></div>`;
 }
 
+const HOW_HTML = `<section class="how">
+      <h2>Como funciona</h2>
+      <div class="steps">
+        <div><span class="n">01</span><b>Cadastre sua loja</b><p>Informe o CNPJ ou MEI e libere os preços de revenda.</p></div>
+        <div><span class="n">02</span><b>Monte o pedido</b><p>Compre de várias lojas no mesmo carrinho e escolha a grade de cada peça.</p></div>
+        <div><span class="n">03</span><b>Pague com Pix</b><p>O valor fica protegido até a loja separar e despachar seu pedido.</p></div>
+        <div><span class="n">04</span><b>Receba tudo junto</b><p>Na sua excursão, por transportadora ou retirando no Brás.</p></div>
+      </div>
+    </section>`;
+
 function howPage() {
-  const how = home().match(/<section class="section how"[\s\S]*?<\/section>/)[0].replace('section how', 'how');
+  const how = HOW_HTML;
   return `<div class="page"><div class="wrap">${how}
   <section class="section"><div class="section-head"><h2>Formas de entrega</h2></div><div class="feats">${DELIVERY.map((d) => `<div class="feat"><span class="ic">${d.id === 'excursao' ? I.bus(18) : d.id === 'transportadora' ? I.truck(18) : I.store(18)}</span><b>${d.name} · ${d.price ? brl(d.price) : 'Grátis'}</b><p>${d.desc}</p></div>`).join('')}</div></section>
   <section class="section"><div class="section-head"><h2>Excursões parceiras</h2></div><div class="chips">${EXCURSIONS.slice(0, -1).map((e) => `<span class="chip">${I.bus(14)} ${e}</span>`).join('')}</div></section></div></div>`;
