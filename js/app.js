@@ -1023,7 +1023,7 @@ function dVisao() {
   const sep = S.sOrders.filter((o) => o.status !== 'enviado').length;
   const total = SALES_30D.reduce((a, b) => a + b, 0) + S.sOrders.filter((o) => o.mine).reduce((a, o) => a + o.value, 0);
   const max = Math.max(...SALES_30D);
-  return `${dtop(`${greet()}, ${esc(S.sconf.name.split(' ').slice(0, 2).join(' ').replace(' Moda', ''))}`, `<button class="btn btn-ghost" data-a="sale">${I.cash(16)} Lançar venda da loja</button><button class="btn btn-primary" data-a="newprod">${I.plus(16)} Cadastrar produto</button>`)}
+  return `${dtop(`${greet()}, ${esc(S.sconf.name.split(' ').slice(0, 2).join(' ').replace(' Moda', ''))}`, `<a class="btn btn-ghost" href="#/loja/${SELLER_ID}" target="_blank" rel="noopener">${I.store(16)} Ver minha vitrine</a>`)}
     <div class="kpis">
       <div class="kpi"><small>Vendas no mês</small><b>${brl0(total)}</b><span class="up">+18% vs. mês anterior</span></div>
       <div class="kpi"><small>Pedidos</small><b>${89 + S.sOrders.length}</b><span>${sep} aguardando separação</span></div>
@@ -1046,11 +1046,11 @@ function dVisao() {
 }
 function dPedidos() {
   const f = S.ui.dfilter || 'todos';
-  return `${dtop('Pedidos')}<div class="dcard"><div class="ch"><div class="chips">${ORDER_TABS.map(([k, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="dfilter" data-k="${k}">${n} <span class="muted">${k === 'todos' ? S.sOrders.length : S.sOrders.filter((o) => o.status === k).length}</span></button>`).join('')}</div><span class="muted" style="font-size:12.5px">Clique em um pedido para ver detalhes</span></div>${ordersTable(S.sOrders.filter((o) => f === 'todos' || o.status === f))}</div>`;
+  return `${dtop('Pedidos', `<button class="btn btn-primary" data-a="sale">${I.cash(16)} Lançar venda da loja</button>`)}<div class="dcard"><div class="ch"><div class="chips">${ORDER_TABS.map(([k, n]) => `<button class="chip ${f === k ? 'on' : ''}" data-a="dfilter" data-k="${k}">${n} <span class="muted">${k === 'todos' ? S.sOrders.length : S.sOrders.filter((o) => o.status === k).length}</span></button>`).join('')}</div><span class="muted" style="font-size:12.5px">Clique em um pedido para ver detalhes</span></div>${ordersTable(S.sOrders.filter((o) => f === 'todos' || o.status === f))}</div>`;
 }
 function dProdutos() {
   const ps = sellerProducts();
-  return `${dtop('Produtos', `<button class="btn btn-ghost" data-a="sale">${I.cash(16)} Lançar venda da loja</button><button class="btn btn-primary" data-a="newprod">${I.plus(16)} Cadastrar produto</button>`)}
+  return `${dtop('Produtos', `<button class="btn btn-primary" data-a="newprod">${I.plus(16)} Cadastrar produto</button>`)}
     <div class="dcard"><div class="ch"><span class="muted" style="font-size:12.5px">Clique no produto para editar. O estoque baixa sozinho nas vendas online e nas vendas lançadas da loja física.</span></div><div class="table-wrap"><table class="table prodtable"><thead><tr><th>Produto</th><th class="num">Preço</th><th>Grade</th><th class="num">Estoque</th><th class="num">Vendidos</th><th>Ativo</th><th></th></tr></thead><tbody>
     ${ps.length ? ps.map((p) => { const st = p.stock.reduce((a, b) => a + b, 0); return `<tr data-a="editprod" data-id="${p.id}"><td><div class="prodcell"><div class="thumb">${photo(p, 0, 120)}</div><div><b>${esc(p.name)}</b><small>Ref. ${p.ref} · ${esc(p.type || '')}</small></div></div></td><td class="num">${brl(p.tiers[0][1])}${p.was ? ` <s class="muted" style="font-weight:400">${brl(p.was)}</s>` : ''}<small>${brl(p.tiers[p.tiers.length - 1][1])} na maior faixa</small></td><td>${p.sizes.join(', ')}</td><td class="num">${st}${!st ? '<small style="color:var(--red);font-weight:700">Esgotado</small>' : p.stock.some((x) => x < 20) ? `<small style="color:var(--amber)">${p.sizes.filter((x, i) => p.stock[i] < 20).join(', ')} acabando</small>` : ''}</td><td class="num">${p.sold}</td><td><button class="switch ${S.inactive.includes(p.id) ? '' : 'on'}" data-a="toggleprod" data-id="${p.id}" aria-label="Ativar/desativar"></button></td>
       <td><div class="rowacts"><button class="btn btn-ghost btn-sm" data-a="sale" data-id="${p.id}" ${st ? '' : 'disabled'}>${I.cash(14)} Vender</button><button class="iconb" data-a="editprod" data-id="${p.id}" title="Editar" aria-label="Editar ${esc(p.name)}">${I.edit(15)}</button><button class="iconb del" data-a="delprod" data-id="${p.id}" title="Excluir" aria-label="Excluir ${esc(p.name)}">${I.trash(15)}</button></div></td></tr>`; }).join('') : `<tr><td colspan="7" class="muted" style="text-align:center;padding:30px">Nenhum produto. Cadastre o primeiro.</td></tr>`}
@@ -1088,7 +1088,7 @@ function dConfig() {
   const c = S.sconf; const ini = (c.name || 'L').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   const F = (n, label, req, ph = '', attrs = '') => field(n, label, c[n] ?? '', ph, req, attrs);
   const sel = (n, label, opts) => `<div class="field"><label for="f-${n}">${label}</label><select id="f-${n}" name="${n}">${opts.map((o) => `<option ${c[n] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`;
-  return `${dtop('Configurações da loja', `<a class="btn btn-ghost" href="#/loja/${SELLER_ID}">Ver minha vitrine</a>`)}
+  return `${dtop('Configurações da loja')}
   <form class="cfg" data-form="sconf" novalidate>
     <section class="dcard cfgsec"><div class="cfgh"><span class="n">1</span><div><h3>Identidade da loja</h3><p>É assim que os compradores veem você no marketplace.</p></div></div>
       <div class="logo-row"><label class="logo-up" id="logoprev">${c.logo ? `<img src="${c.logo}" alt="Logo">` : `<span class="avatar lg">${esc(ini)}</span>`}<input type="file" accept="image/*" data-in="logo" aria-label="Logo da loja"></label>
