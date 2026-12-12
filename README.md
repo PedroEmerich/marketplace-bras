@@ -23,7 +23,8 @@ Feito em HTML, CSS e JavaScript puro (ES modules), sem build. Os dados ficam no 
 - Entrar / criar conta (CNPJ ou MEI, com máscara e validação)
 
 **Lojista do Brás (vendedor)**
-- Página "Quero vender" com planos, FAQ e cadastro
+- Página "Quero vender" com plano único de 3% (sobre o valor após a taxa do pagamento), FAQ e cadastro
+- Retirada direto em cada loja, com endereço de cada uma na entrega
 - Painel da loja: pedidos com foto do produto; editar e excluir produto; lançar venda da loja física (baixa estoque); configurações completas (logo, empresa, responsável, endereço com CEP, recebimento)
 - Painel da loja (mais): KPIs, pedidos com filtro, mudança de status (separar → enviar), gráfico de vendas,
   mais vendidos, alerta de estoque, produtos (ativar/pausar, **cadastrar novo com foto** — aparece na vitrine),

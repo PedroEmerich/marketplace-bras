@@ -56,7 +56,7 @@ export const PRODUCTS = [
 export const DELIVERY = [
   { id: 'excursao', name: 'Na minha excursão', price: 0, desc: 'Entregamos no ônibus da sua excursão. Informe o nome do guia e a vaga.' },
   { id: 'transportadora', name: 'Transportadora', price: 89.90, desc: 'Entrega na sua loja em 3 a 7 dias úteis.' },
-  { id: 'retirada', name: 'Retirar no Brás', price: 0, desc: 'Retire tudo junto no ponto BrásDireto, Rua Oriente, 300 · Brás.' },
+  { id: 'retirada', name: 'Retirar na loja', price: 0, desc: 'Busque direto em cada loja do pedido, no Brás.' },
 ];
 
 export const EXCURSIONS = ['Excursão Uberlândia Moda', 'Excursão Goiânia Brás', 'Excursão BH Fashion', 'Excursão Campinas Express', 'Excursão Londrina Sul', 'Outra excursão'];

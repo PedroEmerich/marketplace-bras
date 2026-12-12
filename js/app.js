@@ -647,21 +647,16 @@ function cartPage() {
         </div>`).join('')}
       </div>
       <aside class="side">
-        ${deliveryPanel()}
-        ${summaryPanel(T, 'Continuar para entrega', 'go-entrega')}
+        ${summaryPanel(T, 'Continuar para entrega', 'go-entrega', true)}
       </aside>
     </div>
   </div></div>`;
 }
-function deliveryPanel() {
-  return `<div class="panel"><h3>Como você quer receber?</h3><p>Todas as lojas entregam juntas, num só volume.</p>
-    ${DELIVERY.map((d) => `<div class="opt ${S.delivery === d.id ? 'on' : ''}" data-a="deliv" data-id="${d.id}" role="radio" aria-checked="${S.delivery === d.id}" tabindex="0"><span class="radio"></span><div class="grow-1"><div class="t"><span>${d.name}</span><span>${d.price ? brl(d.price) : 'Grátis'}</span></div><small>${d.desc}</small></div></div>`).join('')}</div>`;
-}
-function summaryPanel(T, cta, action) {
+function summaryPanel(T, cta, action, cart) {
   return `<div class="panel"><h3 style="margin-bottom:12px">Resumo</h3>
     <div class="sumrow"><span>Produtos (${plural(T.pcs, 'peça', 'peças')})</span><b>${brl(T.sub)}</b></div>
-    <div class="sumrow"><span>Entrega</span><b>${T.ship ? brl(T.ship) : 'Grátis'}</b></div>
-    <div class="sumrow total"><span>Total</span><b>${brl(T.total)}</b></div>
+    <div class="sumrow"><span>Entrega</span>${cart ? '<span class="muted">Na próxima etapa</span>' : `<b>${T.ship ? brl(T.ship) : 'Grátis'}</b>`}</div>
+    <div class="sumrow total"><span>${cart ? 'Subtotal' : 'Total'}</span><b>${brl(cart ? T.sub : T.total)}</b></div>
     ${T.short.length ? `<div class="alert err">Complete o mínimo de: ${T.short.map((g) => `${g.store.name} (faltam ${brl(g.short)})`).join(', ')}</div>` : `<div class="alert ok">Todas as lojas atingiram o pedido mínimo ✓</div>`}
     <button class="btn btn-primary btn-block" data-a="${action}" ${T.short.length ? 'disabled' : ''} style="height:48px">${cta}</button>
     ${T.short.length ? `<button class="btn btn-ghost btn-block btn-sm" style="margin-top:8px" data-a="dropshort">Remover lojas abaixo do mínimo</button>` : ''}
@@ -693,7 +688,7 @@ function shipPage() {
             <div class="field"><label for="f-day">Dia da viagem</label><select id="f-day" name="day">${['Terça', 'Quinta', 'Sábado'].map((x) => `<option ${sh.day === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
           </div>`
         : d === 'transportadora' ? `<div class="fields3">${field('cep', 'CEP', sh.cep || '', '00000-000', true, 'data-mask="cep"')}${field('uf', 'UF', sh.uf || '', 'SP', true, 'maxlength="2"')}${field('num', 'Número', sh.num || '', '123', true)}</div>${field('addr', 'Endereço', sh.addr || '', 'Rua, bairro e cidade', true)}`
-        : `<div class="alert info" style="margin-top:0">${I.pin(14)} Ponto BrásDireto · Rua Oriente, 300 · Brás · Seg a sáb, 6h às 16h. Leve o número do pedido.</div>${field('pickup', 'Quem vai retirar?', sh.pickup || '', 'Nome completo', true)}`}
+        : `<div class="pickups"><b>Onde retirar</b>${T.gs.map((g) => { const a = storeAddr(g.store); return `<div class="pickup">${I.pin(16)}<div><b>${g.store.name}</b><span>${a.line}</span><small>${a.hours} · ${plural(g.pcs, 'peça', 'peças')}</small></div></div>`; }).join('')}<small class="muted">Leve o número do pedido. Cada loja separa a sua parte e avisa quando estiver pronta.</small></div>${field('pickup', 'Quem vai retirar?', sh.pickup || '', 'Nome completo', true)}`}
         ${field('obs', 'Observações (opcional)', sh.obs || '', 'Ex.: separar por loja, nota fiscal no volume…')}
         <button class="btn btn-primary btn-block" style="height:48px;margin-top:6px" type="submit">Ir para o pagamento ${I.arrow(16)}</button>
       </form>
@@ -761,7 +756,12 @@ function orderStatus(o) {
   const mins = (Date.now() - o.at) / 60000;
   return mins < 1 ? 0 : mins < 3 ? 1 : mins < 6 ? 2 : 3;
 }
-const STEPS = [['Pagamento confirmado', 'Valor protegido pelo BrásDireto'], ['Lojas separando', 'Cada loja separa a sua parte do pedido'], ['Consolidado no Brás', 'Volumes reunidos no ponto BrásDireto'], ['Despachado', 'A caminho da sua excursão, transportadora ou retirada']];
+// Endereço da loja física (a Casa Lume usa o que está em Configurações)
+const storeAddr = (st) => {
+  if (st.id === SELLER_ID) { const c = S.sconf; return { line: `${c.street}, ${c.number}${c.comp ? ' · ' + c.comp : ''} · ${c.district}, ${c.city}/${c.uf}`, short: `${c.street}, ${c.number}`, hours: c.hours }; }
+  return { line: `${st.street}, ${st.number} · Brás, São Paulo/SP`, short: `${st.street}, ${st.number}`, hours: 'Seg a sáb · 7h às 17h' };
+};
+const STEPS = [['Pagamento confirmado', 'Valor protegido pelo BrásDireto'], ['Lojas separando', 'Cada loja separa a sua parte do pedido'], ['Pronto no Brás', 'Volumes conferidos e prontos para sair ou retirar'], ['Despachado', 'A caminho da sua excursão, transportadora ou retirada']];
 const timelineHTML = (o) => { const s = orderStatus(o); return `<div class="timeline">${STEPS.map(([t, d], i) => `<div class="tl ${i < s ? 'done' : i === s ? (s === 3 ? 'done' : 'now') : ''}"><i>${i <= s ? I.check(11) : ''}</i><div><b>${t}</b><small>${d}</small></div></div>`).join('')}</div>`; };
 function successPage(route) {
   const o = S.orders.find((x) => String(x.id) === route.params[0]); if (!o) return notFound();
@@ -897,16 +897,21 @@ function sellPage() {
         <div class="feat"><span class="ic">${I.trend(18)}</span><b>Painel de vendas</b><p>Pedidos, estoque por tamanho, mais vendidos e alertas de reposição.</p></div>
         <div class="feat"><span class="ic">${I.shield(18)}</span><b>Selo de loja verificada</b><p>Endereço físico conferido. Mais confiança, mais conversão.</p></div>
       </div></section>
-    <section class="section"><div class="section-head"><div><h2>Taxas baixas, sem mensalidade</h2><p>Você só paga quando vende. Sem fidelidade, cancele quando quiser.</p></div></div>
-      <div class="pricing">
-        <div class="plan hl"><h3>Inicial</h3><div class="p">1% <small>por venda</small></div><p class="muted">Para entrar no online sem custo fixo e sem risco.</p><ul><li>${I.check(15)} Sem mensalidade e sem taxa de adesão</li><li>${I.check(15)} Até 200 produtos ativos</li><li>${I.check(15)} Repasse D+2 após o envio</li><li>${I.check(15)} Chat com compradores e painel de pedidos</li></ul>
-          <div class="tipbox" style="margin:-4px 0 18px">Exemplo: loja que vende <b>R$ 200 mil</b> no mês paga <b>R$ 2 mil</b>.</div><a class="btn btn-primary btn-block" href="#vform" data-a="scroll" data-t="vform">Começar com 1%</a></div>
-        <div class="plan"><h3>Destaque</h3><div class="p">2% <small>por venda</small></div><p class="muted">Para lojas com alto giro que querem vender mais.</p><ul><li>${I.check(15)} Tudo do Inicial, sem mensalidade</li><li>${I.check(15)} Produtos ilimitados</li><li>${I.check(15)} Destaque na busca e nas Ofertas do dia</li><li>${I.check(15)} Repasse D+1 e relatórios avançados</li></ul>
-          <div class="tipbox" style="margin:-4px 0 18px">Mesma loja de <b>R$ 200 mil</b> no mês: <b>R$ 4 mil</b>, com mais visibilidade.</div><a class="btn btn-ghost btn-block" href="#vform" data-a="scroll" data-t="vform">Quero o Destaque</a></div>
+    <section class="section"><div class="section-head"><div><h2>Uma taxa só, sem mensalidade</h2><p>Você só paga quando vende. Sem fidelidade, cancele quando quiser.</p></div></div>
+      <div class="plan1">
+        <div class="plan"><h3>Plano BrásDireto</h3><div class="p">3% <small>por venda</small></div><p class="muted">Calculado sobre o que sobra depois da taxa da forma de pagamento.</p>
+          <ul><li>${I.check(15)} Sem mensalidade e sem taxa de adesão</li><li>${I.check(15)} Produtos ilimitados</li><li>${I.check(15)} Repasse em até 2 dias úteis após o envio</li><li>${I.check(15)} Chat com compradores e painel de pedidos</li><li>${I.check(15)} Lançamento de vendas da loja física</li></ul>
+          <a class="btn btn-primary btn-block" href="#vform" data-a="scroll" data-t="vform">Cadastrar minha loja</a></div>
+        <div class="plan calc"><h3>Como fica uma venda de R$ 1.000</h3><p class="muted" style="font-size:13px;margin-top:4px">Primeiro sai a taxa da forma de pagamento. Dos 3% em diante, é sobre o que sobrou.</p>
+          <div class="table-wrap"><table class="table"><thead><tr><th>Pagamento</th><th class="num">Taxa</th><th class="num">BrásDireto 3%</th><th class="num">Você recebe</th></tr></thead><tbody>
+          ${[['Pix', 1], ['Débito', 2], ['Crédito à vista', 4]].map(([n, g]) => { const net = 1000 * (1 - g / 100); const fee = net * 0.03; return `<tr><td><b>${n}</b></td><td class="num">${brl(1000 - net)}</td><td class="num">${brl(fee)}</td><td class="num"><b>${brl(net - fee)}</b></td></tr>`; }).join('')}
+          </tbody></table></div>
+          <p class="muted" style="font-size:12px;margin-top:10px">Taxas de pagamento de exemplo. Em breve: planos com ferramentas extras para quem quer ir além.</p></div>
       </div></section>
     <section class="section" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;align-items:start">
       <div class="faq"><h2 style="font-size:23px;margin-bottom:16px">Perguntas frequentes</h2>
         <details open><summary>Quando recebo o dinheiro?</summary><p>O valor fica protegido e é repassado na sua conta Pix em até 2 dias úteis após a confirmação do envio.</p></details>
+        <details><summary>Como a taxa de 3% é calculada?</summary><p>Quando o comprador paga, a operadora tira a taxa da forma de pagamento (Pix, débito ou crédito). Do valor que sobra, 3% ficam com o BrásDireto e o resto vai para você.</p></details>
         <details><summary>Preciso ter CNPJ?</summary><p>Sim. Aceitamos CNPJ ou MEI, e conferimos o endereço físico da loja no Brás.</p></details>
         <details><summary>Quem leva o pedido até a excursão?</summary><p>Nossa equipe recolhe na sua loja e consolida com as outras lojas do mesmo pedido.</p></details>
         <details><summary>Posso definir pedido mínimo?</summary><p>Pode. Você define o mínimo por loja e o mínimo de peças por produto.</p></details>
@@ -1081,8 +1086,8 @@ function drawSellerChat() {
   el.innerHTML = c.msgs.map(([w, t]) => `<div class="msg ${w === 'me' ? 'me' : ''}">${esc(t)}</div>`).join(''); el.scrollTop = el.scrollHeight;
 }
 function dRepasses() {
-  return `${dtop('Repasses')}<div class="infobox">${I.cash(16)}<div><b>Repasse é o dinheiro das vendas online indo para a sua conta.</b> O comprador paga por Pix ao BrásDireto e o valor fica guardado até você enviar o pedido. Toda sexta transferimos para sua chave Pix o total dos pedidos enviados, já sem a taxa do plano (1%). Vendas do balcão não passam por aqui.</div></div><div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><small>Saldo a receber</small><b>${brl(6140 + S.sOrders.filter((o) => o.mine).reduce((a, o) => a + o.value, 0))}</b><span>Próximo repasse sexta</span></div><div class="kpi"><small>Recebido no mês</small><b>${brl(33775.40)}</b><span class="up">3 repasses</span></div><div class="kpi"><small>Conta Pix</small><b style="font-size:16px;margin-top:10px">${esc(S.sconf.pix)}</b><span>Titular verificado</span></div></div>
-    <div class="dcard"><div class="ch"><h3>Histórico</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Pedidos</th><th class="num">Vendas</th><th class="num">Taxa 1%</th><th class="num">Você recebe</th><th>Status</th></tr></thead><tbody>${PAYOUTS.map((p) => { const g = p.value / 0.99; return `<tr><td><b>${p.date}</b></td><td>${p.orders} pedidos</td><td class="num">${brl(g)}</td><td class="num" style="color:var(--red)">- ${brl(g - p.value)}</td><td class="num"><b>${brl(p.value)}</b></td><td><span class="status ${p.status === 'Pago' ? 'enviado' : 'novo'}">${p.status}</span></td></tr>`; }).join('')}</tbody></table></div></div>`;
+  return `${dtop('Repasses')}<div class="infobox">${I.cash(16)}<div><b>Repasse é o dinheiro das vendas online indo para a sua conta.</b> O comprador paga por Pix ao BrásDireto e o valor fica guardado até você enviar o pedido. Toda sexta transferimos para sua chave Pix o total dos pedidos enviados, já sem a taxa da forma de pagamento e a comissão de 3%. Vendas do balcão não passam por aqui.</div></div><div class="kpis" style="grid-template-columns:repeat(3,1fr)"><div class="kpi"><small>Saldo a receber</small><b>${brl(6140 + S.sOrders.filter((o) => o.mine).reduce((a, o) => a + o.value, 0))}</b><span>Próximo repasse sexta</span></div><div class="kpi"><small>Recebido no mês</small><b>${brl(33775.40)}</b><span class="up">3 repasses</span></div><div class="kpi"><small>Conta Pix</small><b style="font-size:16px;margin-top:10px">${esc(S.sconf.pix)}</b><span>Titular verificado</span></div></div>
+    <div class="dcard"><div class="ch"><h3>Histórico</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Data</th><th>Pedidos</th><th class="num">Vendas</th><th class="num">Taxa pagamento</th><th class="num">BrásDireto 3%</th><th class="num">Você recebe</th><th>Status</th></tr></thead><tbody>${PAYOUTS.map((p) => { const net = p.value / 0.97; const g = net / 0.985; return `<tr><td><b>${p.date}</b></td><td>${p.orders} pedidos</td><td class="num">${brl(g)}</td><td class="num" style="color:var(--red)">- ${brl(g - net)}</td><td class="num" style="color:var(--red)">- ${brl(net - p.value)}</td><td class="num"><b>${brl(p.value)}</b></td><td><span class="status ${p.status === 'Pago' ? 'enviado' : 'novo'}">${p.status}</span></td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
 function dConfig() {
   const c = S.sconf; const ini = (c.name || 'L').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -1292,10 +1297,10 @@ const A = {
     later(() => {
       const T = cartTotals(coLines()); const d = DELIVERY.find((x) => x.id === S.delivery); const sh = S.ship;
       const id = 10500 + S.orders.length + Math.floor(Math.random() * 90);
-      const deliveryText = d.id === 'excursao' ? `${sh.exc || 'Excursão'} · guia ${sh.guide || '—'} · vaga ${sh.seat || '—'} · viagem de ${sh.day || 'quinta'}` : d.id === 'transportadora' ? `Transportadora para ${sh.addr || ''}, ${sh.num || ''} · CEP ${sh.cep || ''}/${sh.uf || ''} · 3 a 7 dias úteis` : `Retirada no ponto BrásDireto, Rua Oriente, 300 · por ${sh.pickup || '—'}`;
+      const deliveryText = d.id === 'excursao' ? `${sh.exc || 'Excursão'} · guia ${sh.guide || '—'} · vaga ${sh.seat || '—'} · viagem de ${sh.day || 'quinta'}` : d.id === 'transportadora' ? `Transportadora para ${sh.addr || ''}, ${sh.num || ''} · CEP ${sh.cep || ''}/${sh.uf || ''} · 3 a 7 dias úteis` : `Retirada nas lojas: ${T.gs.map((g) => `${g.store.name} (${storeAddr(g.store).short})`).join(', ')} · por ${sh.pickup || '—'}`;
       S.orders.push({ id, at: Date.now(), total: T.total, delivery: d.name, deliveryText, stores: T.gs.map((g) => ({ name: g.store.name, pcs: g.pcs, total: g.total })) });
       const mine = T.gs.find((g) => g.store.id === SELLER_ID);
-      if (mine) S.sOrders.unshift({ id, mine: true, buyer: sh.store || 'Sua loja', city: sh.uf ? `${sh.uf}` : 'Brasil', pcs: mine.pcs, value: mine.total, delivery: d.name.replace('Na minha excursão', 'Excursão').replace('Retirar no Brás', 'Retirada'), status: 'novo', date: 'Agora', items: mine.lines.map((l) => [l.p.name, l.color, gradeText(l.grade)]) });
+      if (mine) S.sOrders.unshift({ id, mine: true, buyer: sh.store || 'Sua loja', city: sh.uf ? `${sh.uf}` : 'Brasil', pcs: mine.pcs, value: mine.total, delivery: d.name.replace('Na minha excursão', 'Excursão').replace('Retirar na loja', 'Retirada'), status: 'novo', date: 'Agora', items: mine.lines.map((l) => [l.p.name, l.color, gradeText(l.grade)]) });
       if (S.buy) S.buy = null; else S.cart = []; S.ui.pix = null; save(); location.hash = `#/sucesso/${id}`;
     }, 1800);
   },

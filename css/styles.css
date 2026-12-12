@@ -976,3 +976,18 @@ body.glassy { background: #eef0f4; }
 .glassy .szlock .sz:disabled { background: rgba(241, 243, 245, .7); }
 .filters .fsec:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
 .dmain:has(.chatlayout) { padding-bottom: 26px; }
+
+/* Retirada na loja */
+.pickups { background: var(--blue-50); border: 1px solid var(--blue-100); border-radius: var(--r); padding: 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.pickup { display: flex; gap: 10px; align-items: flex-start; background: #fff; border-radius: 10px; padding: 10px 12px; }
+.pickup svg { color: var(--blue); flex-shrink: 0; margin-top: 2px; }
+.pickup b { display: block; }
+.pickup span { display: block; color: #3a414b; }
+.pickup small { color: var(--muted); font-size: 12px; }
+/* Plano único */
+.plan1 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; align-items: stretch; }
+.plan1 .plan { border: 2px solid var(--blue); }
+.plan1 .plan.calc { border: 1px solid var(--line); }
+.plan1 .table th, .plan1 .table td { padding-left: 8px; padding-right: 8px; }
+@media (max-width: 900px) { .plan1 { grid-template-columns: minmax(0, 1fr); } }
+.plan1 > * { min-width: 0; }
