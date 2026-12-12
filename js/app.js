@@ -24,6 +24,7 @@ const SEED_CART = [
 ];
 const S = {
   cart: load('bd_cart', SEED_CART),
+  buy: load('bd_buy', null),
   favs: load('bd_favs', []),
   orders: load('bd_orders', []),
   user: load('bd_user', null),
@@ -37,7 +38,7 @@ const S = {
   ui: {},
 };
 const save = () => {
-  const map = { cart: 'bd_cart', favs: 'bd_favs', orders: 'bd_orders', user: 'bd_user', delivery: 'bd_delivery', ship: 'bd_ship', custom: 'bd_custom', inactive: 'bd_inactive', sOrders: 'bd_sorders', chats: 'bd_chats', sconf: 'bd_sconf' };
+  const map = { buy: 'bd_buy', cart: 'bd_cart', favs: 'bd_favs', orders: 'bd_orders', user: 'bd_user', delivery: 'bd_delivery', ship: 'bd_ship', custom: 'bd_custom', inactive: 'bd_inactive', sOrders: 'bd_sorders', chats: 'bd_chats', sconf: 'bd_sconf' };
   for (const [k, v] of Object.entries(map)) { try { localStorage.setItem(v, JSON.stringify(S[k])); } catch { /* cheio */ } }
 };
 
@@ -53,19 +54,29 @@ const qtyOf = (grade) => Object.values(grade).reduce((a, b) => a + (+b || 0), 0)
 const unitName = (p, n = 2) => (p.unit === 'kit' ? (n === 1 ? 'kit' : 'kits') : (n === 1 ? 'peça' : 'peças'));
 const lineCalc = (l) => { const p = product(l.pid); const q = qtyOf(l.grade); const u = unitPrice(p, q); return { p, q, u, total: q * u }; };
 const sizeRange = (p) => (p.sizes.length === 1 ? (p.sizes[0] === 'Único' ? 'Tam. único' : p.sizes[0]) : `${p.sizes[0]} ao ${p.sizes[p.sizes.length - 1]}`);
+const cleanGrade = (g) => Object.fromEntries(Object.entries(g).filter(([, v]) => v > 0).map(([k, v]) => [k, +v]));
+function spread(p, n) {
+  const g = Object.fromEntries(p.sizes.map((s) => [s, 0])); let left = n; let guard = 0;
+  const order = p.sizes.map((s, i) => i).sort((a, b) => Math.abs(a - (p.sizes.length - 1) / 2) - Math.abs(b - (p.sizes.length - 1) / 2));
+  while (left > 0 && guard++ < 5000) for (const i of order) { if (!left) break; if (g[p.sizes[i]] < p.stock[i]) { g[p.sizes[i]]++; left--; } }
+  return g;
+}
+const buyQty = (p) => { let q = minQty(p); const m = storeMin(store(p.store)); while (q * unitPrice(p, q) < m && q < 999) q++; return q; };
 const gradeText = (g) => Object.entries(g).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v}`).join(' · ');
 
-function cartGroups() {
+const storeMin = (st) => (st.id === 'casa-lume' ? S.sconf.min : st.min);
+const coLines = () => (S.buy?.lines?.length ? S.buy.lines : S.cart);
+function cartGroups(lines = S.cart) {
   const groups = {};
-  for (const l of S.cart) {
+  for (const l of lines) {
     const p = product(l.pid); if (!p) continue;
     const g = (groups[p.store] ||= { store: store(p.store), lines: [], total: 0, pcs: 0 });
     const c = lineCalc(l);
     g.lines.push({ ...l, ...c }); g.total += c.total; g.pcs += c.q;
   }
-  return Object.values(groups).map((g) => ({ ...g, min: g.store.id === 'casa-lume' ? S.sconf.min : g.store.min, get short() { return Math.max(0, this.min - this.total); } }));
+  return Object.values(groups).map((g) => ({ ...g, min: storeMin(g.store), get short() { return Math.max(0, this.min - this.total); } }));
 }
-const cartTotals = () => { const gs = cartGroups(); const sub = gs.reduce((a, g) => a + g.total, 0); const pcs = gs.reduce((a, g) => a + g.pcs, 0); const d = DELIVERY.find((x) => x.id === S.delivery); return { gs, sub, pcs, ship: d.price, total: sub + d.price, short: gs.filter((g) => g.short > 0) }; };
+const cartTotals = (lines = S.cart) => { const gs = cartGroups(lines); const sub = gs.reduce((a, g) => a + g.total, 0); const pcs = gs.reduce((a, g) => a + g.pcs, 0); const d = DELIVERY.find((x) => x.id === S.delivery); return { gs, sub, pcs, ship: d.price, total: sub + d.price, short: gs.filter((g) => g.short > 0) }; };
 
 /* ============ Imagens ============ */
 function photo(p, i = 0, w = 640, extra = '') {
@@ -133,8 +144,7 @@ function header(route) {
         </nav>
       </div>
       <nav class="nav" aria-label="Categorias">
-        <a class="all" href="#/busca">${I.menu(15)} Categorias</a>
-        ${CATEGORIES.filter((c) => c.slug !== 'jaquetas').map((c) => `<a href="#/c/${c.slug}" class="${cur === c.slug ? 'active' : ''}">${c.name}</a>`).join('')}
+        <a class="all ${['busca', 'cat'].includes(route.name) ? 'active' : ''}" href="#/busca">${I.grid(15)} Todos os produtos</a>
         <a class="deal ${cur === 'ofertas' ? 'active' : ''}" href="#/ofertas">Ofertas do dia</a>
         <a href="#/lojas" class="${cur === 'lojas' ? 'active' : ''}">Lojas</a>
       </nav>
@@ -154,10 +164,10 @@ const footer = () => `
   </div></footer>`;
 
 const checkoutHeader = (step) => {
-  const st = ['Pedido', 'Entrega', 'Pagamento'];
+  const st = [S.buy && step > 1 && step < 4 ? 'Produto' : 'Pedido', 'Entrega', 'Pagamento'];
   return `<header class="checkout-header"><div class="wrap row">
     <a class="logo" href="#/"><span class="logo-mark">${I.logoB()}</span><span>Brás<b>Direto</b></span></a>
-    <div class="stepsbar">${st.map((n, i) => `${i ? '<span class="bar"></span>' : ''}<a class="s ${i + 1 === step ? 'on' : ''} ${i + 1 < step ? 'done' : ''}" ${i + 1 < step ? `href="#/${['carrinho', 'entrega'][i]}"` : ''}><i>${i + 1 < step ? I.check(11) : i + 1}</i><span>${n}</span></a>`).join('')}</div>
+    <div class="stepsbar">${st.map((n, i) => `${i ? '<span class="bar"></span>' : ''}<a class="s ${i + 1 === step ? 'on' : ''} ${i + 1 < step ? 'done' : ''}" ${i + 1 < step ? `href="${i === 0 && S.buy ? `#/p/${S.buy.lines[0].pid}` : `#/${['carrinho', 'entrega'][i]}`}"` : ''}><i>${i + 1 < step ? I.check(11) : i + 1}</i><span>${n}</span></a>`).join('')}</div>
   </div></header>`;
 };
 
@@ -174,7 +184,7 @@ function pcard(p) {
       <div class="price">${brl(p.tiers[0][1])} <small>/${unitName(p, 1)}</small></div>
       <div class="tier">${brl(p.tiers[1][1])} acima de ${p.tiers[1][0]} ${unitName(p)}</div>
       <div class="tags"><span class="tag">Mín. ${minQty(p)} ${unitName(p)}</span><span class="tag">${sizeRange(p)}</span></div>
-      <button class="btn btn-primary btn-block" data-a="quick" data-id="${p.id}">Adicionar ao pedido</button>
+      <div class="pact"><button class="btn btn-primary" data-a="buy" data-id="${p.id}">Comprar</button><button class="icon-btn" data-a="cartadd" data-id="${p.id}" aria-label="Adicionar ${esc(p.name)} ao carrinho" title="Adicionar ao carrinho">${I.cartPlus(19)}</button></div>
     </div>
   </article>`;
 }
@@ -193,7 +203,7 @@ function gradeState(ctx, p, preset) {
   const st = S.ui[ctx];
   if (!st || st.pid !== p.id) {
     S.ui[ctx] = preset || { pid: p.id, color: p.colors[0].name, grade: Object.fromEntries(p.sizes.map((s) => [s, 0])), img: 0, editKey: null };
-    if (!preset && ctx === 'pdp' && p.id === 'vestido-midi-alcinha') S.ui[ctx].grade = { P: 2, M: 4, G: 3, GG: 1 };
+    if (!preset && ctx === 'pdp') S.ui[ctx].grade = p.id === 'vestido-midi-alcinha' ? { P: 2, M: 4, G: 3, GG: 1 } : spread(p, buyQty(p));
     if (!preset && ctx !== 'pdp') { const per = Math.ceil(minQty(p) / p.sizes.length); p.sizes.forEach((s) => (S.ui[ctx].grade[s] = per)); }
   }
   return S.ui[ctx];
@@ -203,14 +213,14 @@ function tiersHTML(p, q) {
   const ti = tierIdx(p, q);
   return p.tiers.map(([m, v], i) => { const nx = p.tiers[i + 1]; return `<div class="${i === ti ? 'on' : ''}">${nx ? `${m} a ${nx[0] - 1}` : `${m}+`} ${unitName(p)}<b>${brl(v)}</b></div>`; }).join('');
 }
-function sumHTML(p, g) {
+function sumHTML(p, g, withStore) {
   const q = qtyOf(g.grade); const u = unitPrice(p, q); const ti = tierIdx(p, q); const nx = p.tiers[ti + 1]; const mn = minQty(p);
   let hint;
   if (q < mn) hint = `<div class="hint warn">Faltam ${mn - q} ${unitName(p)} para o mínimo de ${mn}</div>`;
   else if (nx) hint = `<div class="hint">Adicione ${nx[0] - q} ${unitName(p)} e pague ${brl(nx[1])} cada</div>`;
   else hint = `<div class="hint">Você está no melhor preço da tabela 🎉</div>`;
   return `<div class="r"><span>${plural(q, unitName(p, 1), unitName(p))}</span><span>${brl(u)} cada</span></div>
-    <div class="r big"><span>Subtotal</span><b>${brl(q * u)}</b></div>${hint}`;
+    <div class="r big"><span>Subtotal</span><b>${brl(q * u)}</b></div>${hint}${withStore ? (() => { const st = store(p.store); const sh = Math.max(0, storeMin(st) - q * u); return `<div class="r" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)"><span>Pedido mínimo da ${st.name}</span><span class="${sh ? 'red' : 'green'}" style="font-weight:700">${sh ? `faltam ${brl(sh)}` : `${brl0(storeMin(st))} ✓`}</span></div>`; })() : ''}`;
 }
 function gradeHTML(ctx, p) {
   const g = gradeState(ctx, p);
@@ -226,15 +236,16 @@ function refreshGrade(ctx) {
   const g = S.ui[ctx]; const p = product(g.pid); const q = qtyOf(g.grade);
   $$(`[data-in=grade][data-ctx=${ctx}]`).forEach((el) => { if (document.activeElement !== el) el.value = g.grade[el.dataset.s] || 0; });
   const t = $(`#${ctx}-tiers`); if (t) t.innerHTML = tiersHTML(p, q);
-  const sm = $(`#${ctx}-sum`); if (sm) sm.innerHTML = sumHTML(p, g);
+  const sm = $(`#${ctx}-sum`); if (sm) sm.innerHTML = sumHTML(p, g, ctx === 'pdp' || g.mode === 'buy');
   const bp = $(`#${ctx}-price`); if (bp) bp.innerHTML = `${brl(unitPrice(p, q))} <small>por ${unitName(p, 1)}</small>`;
-  const b = $(`#${ctx}-add`); if (b) { b.disabled = q < minQty(p); b.textContent = q < minQty(p) ? `Mínimo de ${minQty(p)} ${unitName(p)}` : (g.editKey ? 'Salvar alterações' : `Adicionar ao pedido · ${brl(q * unitPrice(p, q))}`); }
+  const b = $(`#${ctx}-add`); if (b) { b.disabled = q < minQty(p); b.textContent = q < minQty(p) ? `Mínimo de ${minQty(p)} ${unitName(p)}` : (g.editKey ? 'Salvar alterações' : g.mode === 'buy' || ctx === 'pdp' ? 'Adicionar ao carrinho' : `Adicionar ao carrinho · ${brl(q * unitPrice(p, q))}`); if (g.mode === 'buy' || ctx === 'pdp') b.innerHTML = I.cartPlus(17) + ' ' + b.textContent; }
+  const bb = $(`#${ctx}-buy`); if (bb) { const tot = q * unitPrice(p, q); const sh = Math.max(0, storeMin(store(p.store)) - tot); bb.disabled = q < minQty(p) || sh > 0; bb.textContent = q < minQty(p) ? `Mínimo de ${minQty(p)} ${unitName(p)}` : sh > 0 ? `Faltam ${brl(sh)} para o mínimo da loja` : `Comprar agora · ${brl(tot)}`; }
 }
 
 function addToCart(ctx) {
   const g = S.ui[ctx]; const p = product(g.pid); const q = qtyOf(g.grade);
   if (q < minQty(p)) return;
-  const grade = Object.fromEntries(Object.entries(g.grade).filter(([, v]) => v > 0).map(([k, v]) => [k, +v]));
+  const grade = cleanGrade(g.grade);
   if (g.editKey) {
     const l = S.cart.find((x) => x.key === g.editKey); if (l) { l.grade = grade; l.color = g.color; }
     save(); closeModal(); toast('Grade atualizada'); S.ui[ctx] = null; return render();
@@ -244,18 +255,18 @@ function addToCart(ctx) {
   else S.cart.push({ key: uid(), pid: p.id, color: g.color, grade });
   save(); updateBadge();
   if (ctx === 'qa') closeModal();
-  toast(`${plural(q, unitName(p, 1), unitName(p))} de ${p.name} no pedido`, ['Ver pedido', '#/carrinho']);
-  S.ui[ctx] = null;
-  if (ctx === 'pdp') { gradeState('pdp', p); const gs = S.ui.pdp; p.sizes.forEach((s) => (gs.grade[s] = 0)); refreshGrade('pdp'); }
+  toast(`${plural(q, unitName(p, 1), unitName(p))} de ${p.name} no carrinho`, ['Ver carrinho', '#/carrinho']);
+  if (ctx !== 'pdp') S.ui[ctx] = null;
 }
 function updateBadge() { const c = $('#ccount'); if (!c) return; const n = cartCount(); c.hidden = !n; c.textContent = n; c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
 
-function quickModal(p, editLine) {
+function quickModal(p, editLine, mode) {
   S.ui.qa = null;
-  if (editLine) gradeState('qa', p, { pid: p.id, color: editLine.color, grade: { ...Object.fromEntries(p.sizes.map((s) => [s, 0])), ...editLine.grade }, img: 0, editKey: editLine.key });
+  if (mode === 'buy') gradeState('qa', p, { pid: p.id, color: p.colors[0].name, grade: spread(p, buyQty(p)), img: 0, editKey: null, mode: 'buy' });
+  else if (editLine) gradeState('qa', p, { pid: p.id, color: editLine.color, grade: { ...Object.fromEntries(p.sizes.map((s) => [s, 0])), ...editLine.grade }, img: 0, editKey: editLine.key });
   else gradeState('qa', p);
   const st = store(p.store);
-  openModal(`<div class="mh"><h3>${editLine ? 'Editar grade' : 'Monte sua grade'}</h3><button class="x" data-a="close">${I.x()}</button></div>
+  openModal(`<div class="mh"><h3>${editLine ? 'Editar grade' : mode === 'buy' ? 'Comprar agora' : 'Monte sua grade'}</h3><button class="x" data-a="close">${I.x()}</button></div>
     <div class="mb">
       <div style="display:grid;grid-template-columns:84px 1fr;gap:14px;margin-bottom:16px;align-items:center">
         <div style="aspect-ratio:4/5;border-radius:10px;overflow:hidden;position:relative">${photo(p, 0, 240)}</div>
@@ -266,7 +277,7 @@ function quickModal(p, editLine) {
       <div class="lbl">Grade <span>Mínimo de ${minQty(p)} ${unitName(p)}</span></div>
       ${gradeHTML('qa', p)}
       <div class="sumbox" id="qa-sum"></div>
-      <button class="btn btn-primary btn-block" id="qa-add" data-a="add" data-ctx="qa"></button>
+      ${mode === 'buy' ? `<button class="btn btn-primary btn-block" id="qa-buy" data-a="buynow" data-ctx="qa" style="height:48px"></button><button class="btn btn-ghost btn-block" id="qa-add" data-a="add" data-ctx="qa" style="margin-top:8px"></button><p class="muted" style="font-size:12px;text-align:center;margin-top:10px">Já sugerimos uma grade que fecha o pedido mínimo da loja. Ajuste como quiser.</p>` : `<button class="btn btn-primary btn-block" id="qa-add" data-a="add" data-ctx="qa"></button>`}
       <a class="link" href="#/p/${p.id}" style="display:block;text-align:center;margin-top:12px;font-size:13px">Ver detalhes do produto</a>
     </div>`, 520);
   refreshGrade('qa');
@@ -359,7 +370,7 @@ function listing(route) {
   if (route.query.q) { title = `Resultados para “${esc(route.query.q)}”`; sub = ''; }
   const sizes = [...new Set(products().flatMap((p) => p.sizes))].filter((s) => ['P', 'M', 'G', 'GG', 'XG', '36', '38', '40', '42', '44', '46', 'Único'].includes(s));
   return `<div class="page"><div class="wrap">
-    <div class="crumbs"><a href="#/">Início</a> / <span>${route.name === 'cat' ? title : route.name === 'ofertas' ? 'Ofertas do dia' : 'Busca'}</span></div>
+    <div class="crumbs"><a href="#/">Início</a> / ${route.name === 'cat' ? `<a href="#/busca">Todos os produtos</a> / <span>${title}</span>` : `<span>${route.name === 'ofertas' ? 'Ofertas do dia' : route.query.q ? 'Busca' : 'Todos os produtos'}</span>`}</div>
     <div class="listing">
       <aside class="filters" id="filters">
         <h4>Categoria</h4>${CATEGORIES.map((c) => `<label class="check"><input type="checkbox" data-in="fcat" value="${c.slug}" ${f.cats.includes(c.slug) ? 'checked' : ''}>${c.name}<small>${products().filter((p) => p.cats.includes(c.slug)).length}</small></label>`).join('')}
@@ -425,7 +436,8 @@ function pdp(route) {
           <div class="lbl">Monte sua grade <span>Mínimo de ${minQty(p)} ${unitName(p)}</span></div>
           ${gradeHTML('pdp', p)}
           <div class="sumbox" id="pdp-sum"></div>
-          <button class="btn btn-primary btn-block" id="pdp-add" data-a="add" data-ctx="pdp" style="height:48px"></button>
+          <button class="btn btn-primary btn-block" id="pdp-buy" data-a="buynow" data-ctx="pdp" style="height:50px;font-size:15px"></button>
+          <button class="btn btn-ghost btn-block" id="pdp-add" data-a="add" data-ctx="pdp" style="margin-top:10px;border-color:var(--blue);color:var(--blue)"></button>
           <button class="btn btn-ghost btn-block" style="margin-top:10px" data-a="chat" data-store="${st.id}" data-pid="${p.id}">${I.chat(16)} Conversar com a loja</button>
         </div>
         <div class="trust">
@@ -521,11 +533,11 @@ function summaryPanel(T, cta, action) {
 
 /* Entrega */
 function shipPage() {
-  const T = cartTotals(); if (!T.gs.length || T.short.length) { location.hash = '#/carrinho'; return ''; }
+  const T = cartTotals(coLines()); if (!T.gs.length || T.short.length) { location.hash = '#/carrinho'; return ''; }
   const sh = S.ship; const u = S.user || {};
   const d = S.delivery;
   return `${checkoutHeader(2)}<div class="page"><div class="wrap">
-    <div class="pagehead"><div><h1>Entrega</h1><p>Confirme os dados da sua loja e onde quer receber.</p></div><a class="link" href="#/carrinho">${I.back(14)} Voltar ao pedido</a></div>
+    <div class="pagehead"><div><h1>${S.buy ? 'Compra direta' : 'Entrega'}</h1><p>${S.buy ? 'Só este produto, sem passar pelo carrinho. Confirme os dados e onde quer receber.' : 'Confirme os dados da sua loja e onde quer receber.'}</p></div><a class="link" href="${S.buy ? `#/p/${S.buy.lines[0].pid}` : '#/carrinho'}">${I.back(14)} Voltar</a></div>
     <div class="cartgrid">
       <form class="panel" data-form="ship" novalidate style="padding:22px">
         <h3>Dados da sua loja</h3><p style="margin-bottom:16px">Usamos para emitir a nota e identificar o volume.</p>
@@ -535,7 +547,8 @@ function shipPage() {
           ${field('name', 'Seu nome', sh.name || u.name || '', 'Nome do responsável', true)}
           ${field('phone', 'WhatsApp', sh.phone || u.phone || '', '(00) 0 0000-0000', true, 'data-mask="phone"')}
         </div>
-        <h3 style="margin-top:8px">${DELIVERY.find((x) => x.id === d).name}</h3><p style="margin-bottom:16px">${DELIVERY.find((x) => x.id === d).desc}</p>
+        <h3 style="margin-top:8px">Como você quer receber?</h3><p style="margin-bottom:14px">Escolha a forma de entrega.</p>
+        <div class="optrow">${DELIVERY.map((x) => `<div class="opt ${d === x.id ? 'on' : ''}" data-a="deliv" data-id="${x.id}" role="radio" aria-checked="${d === x.id}" tabindex="0"><span class="radio"></span><div class="grow-1"><div class="t"><span>${x.name}</span><span>${x.price ? brl(x.price) : 'Grátis'}</span></div><small>${x.desc}</small></div></div>`).join('')}</div>
         ${d === 'excursao' ? `<div class="fields2">
             <div class="field"><label for="f-exc">Excursão</label><select id="f-exc" name="exc">${EXCURSIONS.map((e) => `<option ${sh.exc === e ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
             ${field('guide', 'Nome do guia', sh.guide || '', 'Ex.: Seu Carlos', true)}
@@ -549,10 +562,11 @@ function shipPage() {
       </form>
       <aside class="side">
         <div class="panel"><h3 style="margin-bottom:12px">Seu pedido</h3>
+          ${S.buy ? T.gs[0].lines.map((l) => `<div style="display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center;margin-bottom:12px"><div style="width:56px;height:56px;border-radius:10px;position:relative;overflow:hidden">${photo(l.p, 0, 160)}</div><div><b style="font-size:14px">${l.p.name}</b><div class="muted" style="font-size:12px">${T.gs[0].store.name} · ${l.color}</div><div class="muted" style="font-size:12px">${gradeText(l.grade)} · ${l.q} × ${brl(l.u)}</div></div></div>`).join('') : ''}
           ${T.gs.map((g) => `<div class="sumrow"><span>${g.store.name} <small class="muted">· ${g.pcs} pç</small></span><b>${brl(g.total)}</b></div>`).join('')}
           <div class="sumrow"><span>Entrega · ${DELIVERY.find((x) => x.id === d).name}</span><b>${T.ship ? brl(T.ship) : 'Grátis'}</b></div>
           <div class="sumrow total"><span>Total</span><b>${brl(T.total)}</b></div>
-          <a class="link" href="#/carrinho" style="font-size:13px;display:block;margin-top:10px">Trocar forma de entrega</a>
+          ${S.buy ? `<button class="link" style="font-size:13px;display:block;margin-top:10px" data-a="buytocart">Prefiro adicionar ao carrinho</button>` : ''}
         </div>
       </aside>
     </div>
@@ -562,7 +576,7 @@ const field = (n, label, v, ph, req, attrs = '') => `<div class="field"><label f
 
 /* Pagamento */
 function payPage() {
-  const T = cartTotals(); if (!T.gs.length || T.short.length) { location.hash = '#/carrinho'; return ''; }
+  const T = cartTotals(coLines()); if (!T.gs.length || T.short.length) { location.hash = '#/carrinho'; return ''; }
   if (!S.ui.pix || S.ui.pix.total !== T.total) S.ui.pix = { total: T.total, exp: Date.now() + 30 * 60 * 1000, code: pixCode(T.total) };
   return `${checkoutHeader(3)}<div class="page"><div class="wrap">
     <div class="pagehead"><div><h1>Pagamento via Pix</h1><p>O valor fica protegido e só é repassado às lojas depois do envio.</p></div><a class="link" href="#/entrega">${I.back(14)} Voltar</a></div>
@@ -903,6 +917,8 @@ function render() {
   const bare = ['carrinho', 'entrega', 'pagamento', 'sucesso', 'painel'].includes(r.name);
   const html = r.fn(r);
   if (!html && r.name !== 'home') return; // redirecionou
+  const glass = ['busca', 'cat', 'ofertas', 'loja', 'home'].includes(r.name);
+  document.body.classList.toggle('glassy', glass);
   $('#app').innerHTML = bare ? `<main>${html}</main>` : `${header(r)}<main>${html}</main>${footer()}`;
   r.fn.mount?.(r);
   markCached();
@@ -929,22 +945,33 @@ const A = {
   chat: (el) => chatModal(el.dataset.store, el.dataset.pid),
   quickmsg: (el) => sendChat(el.textContent),
   follow: (el) => { el.textContent = el.textContent === 'Seguindo ✓' ? 'Seguir loja' : 'Seguindo ✓'; toast('Você será avisado das novidades da loja'); },
-  deliv: (el) => { S.delivery = el.dataset.id; save(); render(); },
+  deliv: (el) => { const f = $('form[data-form=ship]'); if (f) S.ship = { ...S.ship, ...formData(f) }; S.delivery = el.dataset.id; save(); render(); },
   rmline: (el) => { S.cart = S.cart.filter((l) => l.key !== el.dataset.k); save(); updateBadge(); toast('Item removido do pedido'); if ($('#drawer').classList.contains('open')) renderDrawer(); if (S.route.name === 'carrinho') render(); },
   editline: (el) => { const l = S.cart.find((x) => x.key === el.dataset.k); quickModal(product(l.pid), l); },
   dropshort: () => { const T = cartTotals(); const ids = T.short.map((g) => g.store.id); S.cart = S.cart.filter((l) => !ids.includes(product(l.pid).store)); save(); updateBadge(); toast(`${plural(ids.length, 'loja removida', 'lojas removidas')} do pedido`); render(); },
-  'go-entrega': () => { location.hash = '#/entrega'; },
+  'go-entrega': () => { S.buy = null; save(); location.hash = '#/entrega'; },
+  buy: (el) => quickModal(product(el.dataset.id), null, 'buy'),
+  buynow: (el) => { const g = S.ui[el.dataset.ctx]; S.buy = { lines: [{ key: uid(), pid: g.pid, color: g.color, grade: cleanGrade(g.grade) }] }; S.ui.pix = null; save(); closeModal(); location.hash = '#/entrega'; },
+  buytocart: () => { for (const l of S.buy.lines) S.cart.push({ ...l, key: uid() }); S.buy = null; save(); toast('Movido para o carrinho'); location.hash = '#/carrinho'; },
+  cartadd: (el) => {
+    const p = product(el.dataset.id); const grade = cleanGrade(spread(p, minQty(p))); const color = p.colors[0].name;
+    const ex = S.cart.find((l) => l.pid === p.id && l.color === color);
+    if (ex) for (const [k, v] of Object.entries(grade)) ex.grade[k] = (ex.grade[k] || 0) + v; else S.cart.push({ key: uid(), pid: p.id, color, grade });
+    save(); updateBadge(); el.classList.add('done'); el.innerHTML = I.check(18);
+    setTimeout(() => { el.classList.remove('done'); el.innerHTML = I.cartPlus(19); }, 1500);
+    toast(`${minQty(p)} ${unitName(p)} de ${p.name} no carrinho`, ['Ver carrinho', '#/carrinho']);
+  },
   copypix: (el) => { const i = $('#pixcode'); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); el.innerHTML = `${I.check(14)} Copiado`; toast('Código Pix copiado'); setTimeout(() => (el.innerHTML = `${I.copy(14)} Copiar`), 2000); },
   simpay: (el) => {
     el.disabled = true; $('#pixwait').innerHTML = `<span class="dot-pulse"></span> Confirmando com o banco…`;
     later(() => {
-      const T = cartTotals(); const d = DELIVERY.find((x) => x.id === S.delivery); const sh = S.ship;
+      const T = cartTotals(coLines()); const d = DELIVERY.find((x) => x.id === S.delivery); const sh = S.ship;
       const id = 10500 + S.orders.length + Math.floor(Math.random() * 90);
       const deliveryText = d.id === 'excursao' ? `${sh.exc || 'Excursão'} · guia ${sh.guide || '—'} · vaga ${sh.seat || '—'} · viagem de ${sh.day || 'quinta'}` : d.id === 'transportadora' ? `Transportadora para ${sh.addr || ''}, ${sh.num || ''} · CEP ${sh.cep || ''}/${sh.uf || ''} · 3 a 7 dias úteis` : `Retirada no ponto BrásDireto, Rua Oriente, 300 · por ${sh.pickup || '—'}`;
       S.orders.push({ id, at: Date.now(), total: T.total, delivery: d.name, deliveryText, stores: T.gs.map((g) => ({ name: g.store.name, pcs: g.pcs, total: g.total })) });
       const mine = T.gs.find((g) => g.store.id === SELLER_ID);
       if (mine) S.sOrders.unshift({ id, mine: true, buyer: sh.store || 'Sua loja', city: sh.uf ? `${sh.uf}` : 'Brasil', pcs: mine.pcs, value: mine.total, delivery: d.name.replace('Na minha excursão', 'Excursão').replace('Retirar no Brás', 'Retirada'), status: 'novo', date: 'Agora', items: mine.lines.map((l) => [l.p.name, l.color, gradeText(l.grade)]) });
-      S.cart = []; S.ui.pix = null; save(); location.hash = `#/sucesso/${id}`;
+      if (S.buy) S.buy = null; else S.cart = []; S.ui.pix = null; save(); location.hash = `#/sucesso/${id}`;
     }, 1800);
   },
   ftoggle: () => $('#filters').classList.toggle('open'),

@@ -4,6 +4,7 @@ const s = (d, size = 18, extra = '') => `<svg width="${size}" height="${size}" v
 export const I = {
   search: (z) => s('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', z),
   user: (z) => s('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', z),
+  cartPlus: (z) => s('<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.6l2.4 12.2h11.2L21 7h-4.5"/><path d="M12 4.5v6M9 7.5h6"/>', z),
   bag: (z) => s('<path d="M6 7h12l1 14H5L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/>', z),
   menu: (z) => s('<path d="M4 6h16M4 12h16M4 18h16"/>', z),
   check: (z = 14) => s('<path d="m5 12 5 5L20 7"/>', z, 'stroke-width="2.6"'),

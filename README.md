@@ -12,7 +12,8 @@ Feito em HTML, CSS e JavaScript puro (ES modules), sem build. Os dados ficam no 
 - Busca com sugestões ao digitar (produtos e lojas)
 - Listagem com filtros por categoria, preço, tamanho e loja, e ordenação
 - Página do produto: galeria com zoom, cores, **grade aberta** por tamanho, preço por faixa de quantidade, estoque
-- "Adicionar ao pedido" rápido em qualquer card (modal de grade)
+- Cards com **Comprar** (compra direta, vai direto para entrega e Pix) e botão de **carrinho +** (adiciona na hora)
+- Catálogo "Todos os produtos" com filtros e cards translúcidos
 - Chat com a loja (respostas automáticas)
 - Carrinho com várias lojas, **pedido mínimo por loja** com barra de progresso, editar grade
 - Checkout em 3 passos: Pedido → Entrega (excursão, transportadora ou retirada) → Pagamento **Pix** (QR, copia e cola, prazo)
