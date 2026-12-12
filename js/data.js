@@ -88,3 +88,69 @@ export const CHATS = [
   { id: 'c2', name: 'Moda Bella Store', city: 'Goiânia, GO', unread: 0, msgs: [['them', 'Vocês trabalham com etiqueta personalizada?'], ['me', 'Sim! A partir de 60 peças por modelo.']] },
   { id: 'c3', name: 'Loja da Ju', city: 'Mogi das Cruzes, SP', unread: 1, msgs: [['them', 'Passo pra retirar amanhã às 10h, ok?']] },
 ];
+
+/* ===== Calçados (novo departamento) ===== */
+CATEGORIES.splice(8, 0, { slug: 'calcados', name: 'Calçados', icon: 'shoe', color: '#6b4f3a', bg: '#f2ece6' });
+STORES.push({ id: 'passo-bresser', name: 'Passo Certo Calçados', initials: 'PC', street: 'Rua Bresser', number: '880', segment: 'Calçados', min: 400, response: 'até 1 hora', rating: 4.7, sales: 2630, since: 2009, cover: 'SQHcsZplFHI', palette: ['#f2ece6', '#eceef1', '#f3ece4'], about: 'Tênis, sandálias e chinelos com fábrica própria em Franca. Grade completa do 33 ao 44.' });
+PRODUCTS.push(
+  { id: 'tenis-casual-masc', name: 'Tênis casual couro sintético', store: 'passo-bresser', cats: ['calcados', 'masculino'], sub: 'Tênis', icon: 'shoe', ref: 'PC-1201', fabric: 'Couro sintético, solado de borracha', badge: 'Mais vendido', tiers: [[6, 79.90], [24, 72.90], [60, 67.90]], sizes: ['37', '38', '39', '40', '41', '42', '43', '44'], stock: [24, 40, 60, 72, 70, 52, 30, 14], colors: [C('Branco', '#f5f5f4'), C('Preto', '#1f2328')], photos: ['SQHcsZplFHI', 'oX5pCZd7ua8'], sold: 2140, desc: 'Tênis casual com palmilha acolchoada, costura lateral e solado antiderrapante. Caixa individual.', length: '—' },
+  { id: 'tenis-plataforma-fem', name: 'Tênis plataforma feminino', store: 'passo-bresser', cats: ['calcados', 'feminino'], sub: 'Tênis', icon: 'shoe', ref: 'PC-1340', fabric: 'Couro sintético, solado tratorado', badge: 'Novidade', tiers: [[6, 74.90], [24, 68.90], [60, 63.90]], sizes: ['34', '35', '36', '37', '38', '39'], stock: [30, 48, 64, 60, 42, 20], colors: [C('Off-white', '#efe7da'), C('Preto', '#1f2328'), C('Rosa', '#f2c6d2')], photos: ['EgN1AQ37AuU', '5HtsNu7MoQQ'], sold: 1580, desc: 'Plataforma de 4 cm, leve e confortável. Cadarço de algodão e forro respirável.', length: '—' },
+  { id: 'sandalia-rasteira', name: 'Sandália rasteira tiras', store: 'passo-bresser', cats: ['calcados', 'feminino'], sub: 'Sandálias', icon: 'sandal', ref: 'PC-0710', fabric: 'Tiras em couro sintético', tiers: [[12, 29.90], [36, 26.90], [96, 24.50]], sizes: ['33', '34', '35', '36', '37', '38', '39'], stock: [20, 40, 70, 90, 80, 50, 24], colors: [C('Caramelo', '#a88a5e'), C('Preto', '#1f2328'), C('Dourado', '#c8a24a')], photos: ['28d3E6aUE4Y', '9HzcOiNeSgA'], sold: 2760, desc: 'Rasteira com tiras cruzadas e fivela ajustável. Palmilha macia, ideal para o verão.', length: '—' },
+  { id: 'chinelo-slide', name: 'Chinelo slide unissex', store: 'passo-bresser', cats: ['calcados', 'masculino', 'feminino'], sub: 'Chinelos', icon: 'sandal', ref: 'PC-0101', fabric: 'EVA injetado', tiers: [[12, 19.90], [36, 17.50], [120, 15.50]], sizes: ['33/34', '35/36', '37/38', '39/40', '41/42', '43/44'], stock: [60, 120, 140, 140, 110, 60], colors: [C('Preto', '#1f2328'), C('Areia', '#c9a786'), C('Verde', '#3d6b55')], photos: ['WzncgWs3RJ4', 'J66Ef_1JUM8'], sold: 3880, desc: 'Slide anatômico em EVA, não marca o pé e não escorrega. Giro rápido o ano todo.', length: '—' },
+  { id: 'tenis-infantil', name: 'Tênis infantil velcro', store: 'mundo-mini', cats: ['calcados', 'infantil'], sub: 'Tênis', icon: 'shoe', ref: 'MM-0900', fabric: 'Lona e borracha', tiers: [[6, 39.90], [24, 35.90], [60, 32.90]], sizes: ['22', '24', '26', '28', '30', '32'], stock: [20, 36, 44, 44, 30, 18], colors: [C('Azul', '#7193c9'), C('Rosa', '#f2c6d2'), C('Branco', '#f5f5f4')], photos: ['24UV2VJnwT8', 'qx3chaqqhtQ'], sold: 1190, desc: 'Tênis infantil com fecho em velcro, biqueira reforçada e solado flexível.', length: '—' },
+);
+
+/* ===== Descontos (preço antigo) ===== */
+const WAS = { 'calca-wide-leg': 69.90, 'kit-basicas': 79.90, 'saida-praia': 46.90, 'tenis-casual-masc': 94.90, 'bolsa-couro': 59.90, 'moletom-basico': 76.90, 'sandalia-rasteira': 34.90, 'vestido-plus': 62.90 };
+for (const [id, v] of Object.entries(WAS)) { const p = PRODUCTS.find((x) => x.id === id); if (p) p.was = v; }
+
+/* ===== Árvore do filtro: público → departamento → tipo ===== */
+export const PUBLICS = [['feminino', 'Feminino'], ['masculino', 'Masculino'], ['infantil', 'Infantil'], ['plus-size', 'Plus size']];
+export const DEPTS = [['roupas', 'Roupas'], ['jeans', 'Jeans'], ['fitness', 'Fitness'], ['moda-praia', 'Moda praia'], ['calcados', 'Calçados'], ['acessorios', 'Acessórios']];
+const TAX = {
+  'blusa-canelada': [['feminino'], 'roupas', 'Blusas'], 'vestido-midi-alcinha': [['feminino'], 'roupas', 'Vestidos'],
+  'calca-wide-leg': [['feminino'], 'jeans', 'Calças'], 'camiseta-oversized': [['masculino', 'feminino'], 'roupas', 'Camisetas'],
+  'jaqueta-destroyed': [['feminino'], 'jeans', 'Jaquetas'], 'conjunto-fitness': [['feminino'], 'fitness', 'Conjuntos'],
+  'kit-body-infantil': [['infantil'], 'roupas', 'Bodies'], 'camisa-social-slim': [['masculino'], 'roupas', 'Camisas'],
+  'saia-plissada': [['feminino'], 'roupas', 'Saias'], 'bermuda-jeans-masc': [['masculino'], 'jeans', 'Bermudas'],
+  'biquini-cortininha': [['feminino'], 'moda-praia', 'Biquínis'], 'vestido-plus': [['plus-size', 'feminino'], 'roupas', 'Vestidos'],
+  'moletom-basico': [['masculino'], 'roupas', 'Moletons'], 'bolsa-couro': [['feminino'], 'acessorios', 'Bolsas'],
+  'macaquinho-linho': [['feminino'], 'roupas', 'Macacões'], 'oculos-sol': [['feminino', 'masculino'], 'acessorios', 'Óculos'],
+  'polo-piquet': [['masculino'], 'roupas', 'Polos'], 'camiseta-infantil': [['infantil'], 'roupas', 'Camisetas'],
+  'kit-basicas': [['masculino', 'feminino'], 'roupas', 'Camisetas'], 'saida-praia': [['feminino'], 'moda-praia', 'Saídas de praia'],
+  'tenis-casual-masc': [['masculino'], 'calcados', 'Tênis'], 'tenis-plataforma-fem': [['feminino'], 'calcados', 'Tênis'],
+  'sandalia-rasteira': [['feminino'], 'calcados', 'Sandálias'], 'chinelo-slide': [['masculino', 'feminino'], 'calcados', 'Chinelos'],
+  'tenis-infantil': [['infantil'], 'calcados', 'Tênis'],
+};
+// Sistema de tamanho: cada grupo só aparece quando faz sentido
+export const SIZE_SYS = {
+  letras: { label: 'Tamanho', order: ['PP', 'P', 'M', 'G', 'GG', 'XG'] },
+  plus: { label: 'Plus size', order: ['G1', 'G2', 'G3', 'G4'] },
+  jeans: { label: 'Numeração (roupa)', order: ['34', '36', '38', '40', '42', '44', '46', '48', '50'] },
+  calcados: { label: 'Numeração (calçado)', order: ['33', '33/34', '34', '35', '35/36', '36', '37', '37/38', '38', '39', '39/40', '40', '41', '41/42', '42', '43', '43/44', '44'] },
+  'calcados-inf': { label: 'Numeração infantil (calçado)', order: ['18', '20', '22', '24', '26', '28', '30', '32', '33'] },
+  infantil: { label: 'Tamanho infantil', order: ['RN', 'P', 'M', 'G', '1', '2', '3', '4', '6', '8', '10', '12', '14', '16'] },
+  unico: { label: 'Tamanho', order: ['Único'] },
+};
+export function enrich(p) {
+  const t = TAX[p.id];
+  if (t) { p.pub = t[0]; p.dept = t[1]; p.type = t[2]; }
+  if (!p.pub) { p.pub = p.cats.filter((c) => PUBLICS.some(([k]) => k === c)); if (!p.pub.length) p.pub = ['feminino']; }
+  if (!p.dept) p.dept = p.cats.find((c) => DEPTS.some(([k]) => k === c)) || 'roupas';
+  if (!p.type) p.type = p.sub;
+  p.sizeSys = p.dept === 'calcados' ? (p.pub.includes('infantil') ? 'calcados-inf' : 'calcados')
+    : p.sizes[0] === 'Único' ? 'unico'
+    : p.pub.includes('infantil') ? 'infantil'
+    : /^G\d/.test(p.sizes[0]) ? 'plus'
+    : /^\d/.test(p.sizes[0]) ? 'jeans' : 'letras';
+  return p;
+}
+PRODUCTS.forEach(enrich);
+
+// Família de cor para o filtro (junta "Azul claro", "Azul médio"...)
+export const COLOR_FAM = [
+  ['Preto', '#1f2328', /preto/], ['Branco', '#f5f5f4', /branco|off-white|neutro/], ['Bege', '#c9a786', /bege|areia|caramelo|tartaruga/],
+  ['Marrom', '#7a5a43', /marrom/], ['Azul', '#4a6aa5', /azul|marinho/], ['Verde', '#3d8b84', /verde/], ['Rosa', '#e7a3b8', /rosa/],
+  ['Roxo', '#7d4fa8', /roxo/], ['Cinza', '#a7adb6', /cinza|sortido/], ['Amarelo', '#e0a347', /amarelo|dourado/], ['Terracota', '#c0643f', /terracota/],
+];
+export const famOf = (name) => (COLOR_FAM.find(([, , re]) => re.test(name.toLowerCase())) || ['Outras'])[0];

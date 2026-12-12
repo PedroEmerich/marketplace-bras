@@ -6,6 +6,8 @@ export const I = {
   user: (z) => s('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', z),
   cartPlus: (z) => s('<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.6l2.4 12.2h11.2L21 7h-4.5"/><path d="M12 4.5v6M9 7.5h6"/>', z),
   spark: (z) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c.6 4.8 2.2 6.9 8 8-5.8 1.1-7.4 3.2-8 8-.6-4.8-2.2-6.9-8-8 5.8-1.1 7.4-3.2 8-8Z"/></svg>`,
+  chev: (z) => s('<path d="m6 9 6 6 6-6"/>', z),
+  logout: (z) => s('<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>', z),
   bag: (z) => s('<path d="M6 7h12l1 14H5L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/>', z),
   menu: (z) => s('<path d="M4 6h16M4 12h16M4 18h16"/>', z),
   check: (z = 14) => s('<path d="m5 12 5 5L20 7"/>', z, 'stroke-width="2.6"'),
@@ -54,6 +56,8 @@ const SIL = {
   body: 'M32 12 L42 8 Q50 14 58 8 L68 12 L80 26 L70 34 L68 32 L68 66 Q60 82 54 82 L46 82 Q40 82 32 66 L32 32 L30 34 L20 26 Z',
   bag: 'M30 32 Q30 12 50 12 Q70 12 70 32 L64 32 Q64 18 50 18 Q36 18 36 32 Z M18 32 L82 32 L78 88 L22 88 Z',
   glasses: 'M8 40 L92 40 L92 46 L86 46 Q84 66 66 66 Q52 66 52 50 L48 50 Q48 66 34 66 Q16 66 14 46 L8 46 Z',
+  shoe: 'M8 52 Q10 40 22 38 L36 36 Q44 34 48 26 L58 24 Q62 36 74 42 L88 48 Q96 52 94 62 L94 70 L8 70 Z M8 74 L94 74 L94 80 L8 80 Z',
+  sandal: 'M10 66 Q12 58 24 58 L82 56 Q94 56 92 66 L92 72 L10 72 Z M28 58 Q34 34 50 30 Q66 34 70 56 L62 56 Q58 40 50 38 Q42 40 36 58 Z',
   bikini: 'M26 14 Q36 30 48 32 L48 38 Q34 38 24 26 Z M74 14 Q64 30 52 32 L52 38 Q66 38 76 26 Z M22 56 L78 56 Q64 82 50 84 Q36 82 22 56 Z',
 };
 export const sil = (type = 'tee', color = '#8a929c') =>

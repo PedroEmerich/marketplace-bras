@@ -1,5 +1,5 @@
 /* BrásDireto — front-end demonstrativo (SPA sem build) */
-import { CATEGORIES, STORES, PRODUCTS, DELIVERY, EXCURSIONS, SELLER_ORDERS, SELLER_TOP, SALES_30D, PAYOUTS, CHATS, img } from './data.js';
+import { CATEGORIES, STORES, PRODUCTS, DELIVERY, EXCURSIONS, SELLER_ORDERS, SELLER_TOP, SALES_30D, PAYOUTS, CHATS, img, PUBLICS, DEPTS, SIZE_SYS, COLOR_FAM, famOf, enrich } from './data.js';
 import { I, sil } from './icons.js';
 
 /* ============ Utils ============ */
@@ -30,7 +30,7 @@ const S = {
   user: load('bd_user', null),
   delivery: load('bd_delivery', 'excursao'),
   ship: load('bd_ship', {}),
-  custom: load('bd_custom', []),
+  custom: load('bd_custom', []).map(enrich),
   inactive: load('bd_inactive', []),
   sOrders: load('bd_sorders', SELLER_ORDERS),
   chats: load('bd_chats', CHATS),
@@ -108,7 +108,7 @@ function openDrawer() { renderDrawer(); $('#drawer').classList.add('open'); over
 function closeDrawer() { $('#drawer').classList.remove('open'); if (!$('#modal').classList.contains('open')) overlay.classList.remove('open'); }
 overlay.addEventListener('click', () => { closeModal(); closeDrawer(); });
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); closeSuggest(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeModal(); closeDrawer(); closeSuggest(); $('#umenu')?.classList.remove('open'); } });
 
 /* ============ Timers ============ */
 const timers = { page: [], modal: [] };
@@ -138,24 +138,42 @@ function header(route) {
           <div class="suggest" id="suggest"></div>
         </div>
         <nav class="hactions">
-          ${S.user ? `<a href="#/pedidos">${I.user(18)}<span class="hide-sm">${esc(S.user.name.split(' ')[0])}</span></a>` : `<a href="#/entrar">${I.user(18)}<span class="hide-sm">Entrar</span></a>`}
+          ${S.user ? userMenu() : `<a href="#/entrar">${I.user(18)}<span class="hide-sm">Entrar</span></a>`}
           <button class="cart-btn" data-a="drawer" aria-label="Abrir meu pedido">${I.bag(19)}<span class="count" id="ccount" ${cartCount() ? '' : 'hidden'}>${cartCount()}</span></button>
         </nav>
       </div>
       <nav class="nav" aria-label="Categorias">
         <a class="all ${['busca', 'cat'].includes(route.name) ? 'active' : ''}" href="#/busca">${I.grid(15)} Todos os produtos</a>
         <a class="deal ${cur === 'ofertas' ? 'active' : ''}" href="#/ofertas">Ofertas do dia</a>
+        <a href="#/mais-vendidos" class="${cur === 'mais' ? 'active' : ''}">Mais vendidos</a>
+        <a href="#/descontos" class="${cur === 'descontos' ? 'active' : ''}">Descontos</a>
         <a href="#/lojas" class="${cur === 'lojas' ? 'active' : ''}">Lojas</a>
       </nav>
     </div>
   </header>`;
 }
 
+function userMenu() {
+  const u = S.user; const first = esc(u.name.split(' ')[0]);
+  const ini = u.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  const n = S.orders.length;
+  return `<div class="umenu" id="umenu">
+    <button class="ubtn" data-a="umenu" aria-haspopup="menu" aria-expanded="false">${I.user(18)}<span class="hide-sm">${first}</span>${I.chev(14)}</button>
+    <div class="udrop" role="menu">
+      <div class="uhead"><span class="avatar">${esc(ini)}</span><div><b>${esc(u.name)}</b><small>${esc(u.store || 'Lojista')} · ${I.verified(11)} verificado</small></div></div>
+      <a href="#/conta" role="menuitem">${I.user(16)} Meu perfil</a>
+      <a href="#/pedidos" role="menuitem">${I.box(16)} Últimas compras${n ? `<span class="n">${n}</span>` : ''}</a>
+      <div class="usep"></div>
+      <button data-a="logout" role="menuitem">${I.logout(16)} Sair</button>
+    </div>
+  </div>`;
+}
+
 const footer = () => `
   <footer class="footer"><div class="wrap">
     <div class="cols">
       <div><div class="brand">Brás<b>Direto</b></div><p style="margin-top:10px;max-width:260px">O marketplace das lojas do Brás para quem compra para revender.</p></div>
-      <div><h4>Para quem compra</h4><a href="#/como-funciona">Como comprar</a><a href="#/como-funciona">Formas de entrega</a><a href="#/como-funciona">Excursões parceiras</a><a href="#/pedidos">Meus pedidos</a></div>
+      <div><h4>Para quem compra</h4><a href="#/como-funciona">Como comprar</a><a href="#/como-funciona">Formas de entrega</a><a href="#/como-funciona">Excursões parceiras</a><a href="#/pedidos">Últimas compras</a></div>
       <div><h4>Para quem vende</h4><a href="#/vender">Cadastrar loja</a><a href="#/vender">Taxas e repasse</a><a href="#/painel">Central do lojista</a></div>
       <div><h4>Atendimento</h4><a href="#/">(11) 9 4002-8922</a><a href="#/">atendimento@brasdireto.com.br</a><a href="#/">Seg a sáb · 6h às 18h</a></div>
     </div>
@@ -171,16 +189,17 @@ const checkoutHeader = (step) => {
 };
 
 /* ============ Componentes ============ */
-function pcard(p) {
-  const st = store(p.store); const fav = S.favs.includes(p.id);
-  const badge = p.badge ? `<span class="badge ${p.badge === 'Oferta do dia' ? 'offer' : p.badge === 'Novidade' ? 'new' : ''}">${p.badge}</span>` : '';
+const offPct = (p) => (p.was ? Math.round((1 - p.tiers[0][1] / p.was) * 100) : 0);
+function pcard(p, rank) {
+  const st = store(p.store); const fav = S.favs.includes(p.id); const off = offPct(p);
+  const badges = [rank ? `<span class="badge rank">${rank}º mais vendido</span>` : '', p.badge && !rank ? `<span class="badge ${p.badge === 'Oferta do dia' ? 'offer' : p.badge === 'Novidade' ? 'new' : ''}">${p.badge}</span>` : '', off ? `<span class="badge off">-${off}%</span>` : ''].join('');
   return `<article class="pcard">
-    <a class="media" href="#/p/${p.id}">${badge}${photo(p)}</a>
+    <a class="media" href="#/p/${p.id}"><span class="badges">${badges}</span>${photo(p)}</a>
     <button class="fav ${fav ? 'on' : ''}" data-a="fav" data-id="${p.id}" aria-label="Favoritar">${I.heart(15)}</button>
     <div class="body">
       <a class="seller" href="#/loja/${st.id}">${I.verified()} ${st.name}</a>
       <a href="#/p/${p.id}"><h3>${p.name}</h3></a>
-      <div class="price">${brl(p.tiers[0][1])} <small>/${unitName(p, 1)}</small></div>
+      <div class="price">${brl(p.tiers[0][1])} <small>/${unitName(p, 1)}</small>${p.was ? ` <s>${brl(p.was)}</s>` : ''}</div>
       <div class="tier">${brl(p.tiers[1][1])} acima de ${p.tiers[1][0]} ${unitName(p)}</div>
       <div class="tags"><span class="tag">Mín. ${minQty(p)} ${unitName(p)}</span><span class="tag">${sizeRange(p)}</span></div>
       <div class="pact"><button class="btn btn-primary" data-a="buy" data-id="${p.id}">Comprar</button><button class="icon-btn" data-a="cartadd" data-id="${p.id}" aria-label="Adicionar ${esc(p.name)} ao carrinho" title="Adicionar ao carrinho">${I.cartPlus(19)}</button></div>
@@ -236,7 +255,7 @@ function refreshGrade(ctx) {
   $$(`[data-in=grade][data-ctx=${ctx}]`).forEach((el) => { if (document.activeElement !== el) el.value = g.grade[el.dataset.s] || 0; });
   const t = $(`#${ctx}-tiers`); if (t) t.innerHTML = tiersHTML(p, q);
   const sm = $(`#${ctx}-sum`); if (sm) sm.innerHTML = sumHTML(p, g, ctx === 'pdp' || g.mode === 'buy');
-  const bp = $(`#${ctx}-price`); if (bp) bp.innerHTML = `${brl(unitPrice(p, q))} <small>por ${unitName(p, 1)}</small>`;
+  const bp = $(`#${ctx}-price`); if (bp) bp.innerHTML = `${brl(unitPrice(p, q))} <small>por ${unitName(p, 1)}</small>${p.was && ctx === 'pdp' ? ` <s class="was">${brl(p.was)}</s> <span class="offpill">-${offPct(p)}%</span>` : ''}`;
   const b = $(`#${ctx}-add`); if (b) { b.disabled = q < minQty(p); b.textContent = q < minQty(p) ? `Mínimo de ${minQty(p)} ${unitName(p)}` : (g.editKey ? 'Salvar alterações' : g.mode === 'buy' || ctx === 'pdp' ? 'Adicionar ao carrinho' : `Adicionar ao carrinho · ${brl(q * unitPrice(p, q))}`); if (g.mode === 'buy' || ctx === 'pdp') b.innerHTML = I.cartPlus(17) + ' ' + b.textContent; }
   const bb = $(`#${ctx}-buy`); if (bb) { const tot = q * unitPrice(p, q); const sh = Math.max(0, storeMin(store(p.store)) - tot); bb.disabled = q < minQty(p) || sh > 0; bb.textContent = q < minQty(p) ? `Mínimo de ${minQty(p)} ${unitName(p)}` : sh > 0 ? `Faltam ${brl(sh)} para o mínimo da loja` : `Comprar agora · ${brl(tot)}`; }
 }
@@ -331,68 +350,196 @@ function home() {
 
     <section class="section">
       <div class="section-head"><h2>Navegue por categoria</h2><a class="link" href="#/busca">Ver todas</a></div>
-      <div class="cats">${CATEGORIES.map((c) => `<a class="cat" href="#/c/${c.slug}"><div class="circle" style="background:${c.bg}">${sil(c.slug === 'jeans' ? 'pants' : c.slug === 'moda-praia' ? 'bikini' : c.slug === 'acessorios' ? 'bag' : c.icon, c.color)}</div><b>${c.name}</b></a>`).join('')}</div>
+      <div class="cats">${CATEGORIES.map((c) => `<a class="cat" href="${c.slug === 'jaquetas' ? '#/busca?q=jaqueta' : `#/c/${c.slug}`}"><div class="circle" style="background:${c.bg}">${sil(c.slug === 'calcados' ? 'shoe' : c.slug === 'jeans' ? 'pants' : c.slug === 'moda-praia' ? 'bikini' : c.slug === 'acessorios' ? 'bag' : c.icon, c.color)}</div><b>${c.name}</b></a>`).join('')}</div>
     </section>
 
     <section class="section">
       <div class="section-head"><div><h2>Mais vendidos para revenda</h2><p>Preço por peça. Quanto mais peças, menor o preço.</p></div>
         <div class="chips">${[['todos', 'Todos'], ['feminino', 'Feminino'], ['masculino', 'Masculino'], ['jeans', 'Jeans'], ['infantil', 'Infantil'], ['fitness', 'Fitness']].map(([k, n]) => `<button class="chip ${best === k ? 'on' : ''}" data-a="homecat" data-k="${k}">${n}</button>`).join('')}</div></div>
-      <div class="grid" id="bestgrid">${list.map(pcard).join('')}</div>
+      <div class="grid" id="bestgrid">${list.map((p) => pcard(p)).join('')}</div>
     </section>
 
   </div></div>`;
 }
 home.mount = () => every(() => { const t = $('#timer'); if (!t) return; const [h, m, s] = untilMidnight(); t.innerHTML = `<span>${h}</span>:<span>${m}</span>:<span>${s}</span>`; }, 1000);
 
-/* Listagem: categoria, busca, ofertas */
+/* Listagem: busca, categoria, ofertas, mais vendidos, descontos — filtro em camadas */
+const LIST_META = {
+  busca: ['Todos os produtos', 'Direto das lojas do Brás, com preço de revenda'],
+  ofertas: ['Ofertas do dia', 'Preço de fábrica, só hoje. Termina à meia-noite.'],
+  mais: ['Mais vendidos', 'O que os lojistas mais compram no Brás nesta semana.'],
+  descontos: ['Descontos', 'Peças abaixo do preço normal. O estoque gira rápido.'],
+};
+const BANDS = [['0-20', 'Até R$ 20'], ['20-40', 'R$ 20 a 40'], ['40-60', 'R$ 40 a 60'], ['60-', 'Acima de R$ 60']];
+const FLAGS = [
+  ['off', 'Com desconto', (p) => !!p.was],
+  ['min6', 'Mínimo até 6 peças', (p) => minQty(p) <= 6],
+  ['lojamin', 'Loja com pedido mín. até R$ 300', (p) => storeMin(store(p.store)) <= 300],
+  ['top', 'Loja nota 4.8 ou mais', (p) => (store(p.store).rating || 0) >= 4.8],
+];
+const SORTS = [['rel', 'Mais relevantes'], ['sold', 'Mais vendidos'], ['low', 'Menor preço'], ['high', 'Maior preço'], ['off', 'Maior desconto'], ['min', 'Menor mínimo de peças']];
+const pubName = (k) => PUBLICS.find(([x]) => x === k)?.[1] || k;
+const deptName = (k) => DEPTS.find(([x]) => x === k)?.[1] || k;
+const pnum = (v) => parseFloat(String(v).replace(',', '.'));
+const sizeKeys = (p) => p.sizes.map((s) => `${p.sizeSys}:${s}`);
+const newF = (sort = 'rel') => ({ pub: [], dept: '', type: [], size: [], color: [], band: '', min: '', max: '', store: [], flags: [], sort });
+
+function baseSet(r) {
+  let ps = products(); const q = norm(r.query.q || '');
+  if (r.name === 'ofertas') ps = ps.filter((p) => p.offer || p.badge);
+  if (r.name === 'descontos') ps = ps.filter((p) => p.was);
+  if (r.name === 'mais') ps = ps.slice().sort((a, b) => b.sold - a.sold).slice(0, 16);
+  if (r.name === 'cat' && r.params[0] === 'jaquetas') ps = ps.filter((p) => norm(p.type + ' ' + p.name).includes('jaquet'));
+  if (q) ps = ps.filter((p) => { const hay = norm(`${p.name} ${p.sub} ${p.type} ${deptName(p.dept)} ${p.pub.map(pubName).join(' ')} ${p.fabric} ${store(p.store).name} ${store(p.store).street}`); return q.split(/\s+/).every((w) => hay.includes(w.replace(/s$/, ''))); });
+  return ps;
+}
+function passes(p, f, skip) {
+  const sk = [].concat(skip); skip = (g) => sk.includes(g);
+  if (!skip('pub') && f.pub.length && !p.pub.some((x) => f.pub.includes(x))) return false;
+  if (!skip('dept') && f.dept && p.dept !== f.dept) return false;
+  if (!skip('type') && f.type.length && !f.type.includes(p.type)) return false;
+  if (!skip('size') && f.size.length && !sizeKeys(p).some((k) => f.size.includes(k))) return false;
+  if (!skip('color') && f.color.length && !p.colors.some((c) => f.color.includes(famOf(c.name)))) return false;
+  if (!skip('price')) {
+    const pr = p.tiers[0][1]; let mn = pnum(f.min); let mx = pnum(f.max);
+    if (f.band) { const [a, b] = f.band.split('-'); mn = +a; mx = b ? +b : NaN; }
+    if (!isNaN(mn) && pr < mn) return false; if (!isNaN(mx) && pr > mx) return false;
+  }
+  if (!skip('store') && f.store.length && !f.store.includes(p.store)) return false;
+  if (!skip('flags')) for (const k of f.flags) if (!FLAGS.find((x) => x[0] === k)[2](p)) return false;
+  return true;
+}
+// Quantos produtos cada opção traria, já somando o resto do filtro
+const facet = (base, f, g, test) => base.filter((p) => passes(p, f, g) && test(p)).length;
+function prune(base, f) {
+  for (let i = 0; i < 2; i++) {
+    const tp = new Set(base.filter((p) => passes(p, f, 'type')).map((p) => p.type));
+    f.type = f.type.filter((t) => tp.has(t));
+    const sz = new Set(base.filter((p) => passes(p, f, 'size')).flatMap(sizeKeys));
+    f.size = f.size.filter((s) => sz.has(s));
+  }
+}
+
 function listing(route) {
   const key = route.name + (route.params[0] || '') + (route.query.q || '');
-  if (S.ui.fkey !== key) { S.ui.fkey = key; S.ui.f = { cats: route.name === 'cat' ? [route.params[0]] : [], stores: [], min: '', max: '', sort: 'rel', size: '' }; }
+  if (S.ui.fkey !== key) {
+    S.ui.fkey = key; const slug = route.params[0];
+    S.ui.f = newF(route.name === 'mais' ? 'sold' : route.name === 'descontos' ? 'off' : 'rel');
+    if (route.name === 'cat') { if (PUBLICS.some(([k]) => k === slug)) S.ui.f.pub = [slug]; else if (DEPTS.some(([k]) => k === slug)) S.ui.f.dept = slug; }
+  }
   const f = S.ui.f;
-  let title = 'Todos os produtos'; let sub = 'Direto das lojas do Brás, com preço de revenda';
+  let [title, sub] = LIST_META[route.name] || LIST_META.busca;
   if (route.name === 'cat') { title = cat(route.params[0])?.name || 'Categoria'; sub = `Os mais pedidos em ${title.toLowerCase()} pelos lojistas`; }
-  if (route.name === 'ofertas') { title = 'Ofertas do dia'; sub = 'Preço de fábrica, só hoje. Termina à meia-noite.'; }
   if (route.query.q) { title = `Resultados para “${esc(route.query.q)}”`; sub = ''; }
-  const sizes = [...new Set(products().flatMap((p) => p.sizes))].filter((s) => ['P', 'M', 'G', 'GG', 'XG', '36', '38', '40', '42', '44', '46', 'Único'].includes(s));
+  const crumb = route.name === 'cat' ? `<a href="#/busca">Todos os produtos</a> / <span>${title}</span>` : `<span>${route.query.q ? 'Busca' : (LIST_META[route.name] || LIST_META.busca)[0]}</span>`;
   return `<div class="page"><div class="wrap">
-    <div class="crumbs"><a href="#/">Início</a> / ${route.name === 'cat' ? `<a href="#/busca">Todos os produtos</a> / <span>${title}</span>` : `<span>${route.name === 'ofertas' ? 'Ofertas do dia' : route.query.q ? 'Busca' : 'Todos os produtos'}</span>`}</div>
+    <div class="crumbs"><a href="#/">Início</a> / ${crumb}</div>
     <div class="listing">
-      <aside class="filters" id="filters">
-        <h4>Categoria</h4>${CATEGORIES.map((c) => `<label class="check"><input type="checkbox" data-in="fcat" value="${c.slug}" ${f.cats.includes(c.slug) ? 'checked' : ''}>${c.name}<small>${products().filter((p) => p.cats.includes(c.slug)).length}</small></label>`).join('')}
-        <h4>Preço por peça</h4><div class="range"><input data-in="fmin" inputmode="decimal" placeholder="Mín." value="${f.min}"><input data-in="fmax" inputmode="decimal" placeholder="Máx." value="${f.max}"></div>
-        <h4>Tamanho</h4><div class="chips">${sizes.map((s) => `<button class="chip ${f.size === s ? 'on' : ''}" data-a="fsize" data-s="${s}" style="height:30px;padding:0 11px">${s}</button>`).join('')}</div>
-        <h4>Loja</h4>${STORES.map((s) => `<label class="check"><input type="checkbox" data-in="fstore" value="${s.id}" ${f.stores.includes(s.id) ? 'checked' : ''}>${s.name}</label>`).join('')}
-        <button class="btn btn-ghost btn-block btn-sm" style="margin-top:16px" data-a="freset">Limpar filtros</button>
-      </aside>
-      <section>
+      <aside class="filters" id="filters" aria-label="Filtros"></aside>
+      <section style="min-width:0">
         <div class="toolbar"><div><h1>${title}</h1>${sub ? `<p class="muted" style="font-size:13.5px;margin-top:4px">${sub}</p>` : ''}</div>
-          <div style="display:flex;gap:8px;align-items:center">${route.name === 'ofertas' ? `<div class="timer" id="timer" style="margin-right:8px"></div>` : ''}<button class="btn btn-ghost btn-sm filter-toggle" data-a="ftoggle">${I.filter(14)} Filtros</button>
-          <select class="select" data-in="fsort" aria-label="Ordenar"><option value="rel">Mais relevantes</option><option value="sold" ${f.sort === 'sold' ? 'selected' : ''}>Mais vendidos</option><option value="low" ${f.sort === 'low' ? 'selected' : ''}>Menor preço</option><option value="high" ${f.sort === 'high' ? 'selected' : ''}>Maior preço</option></select></div></div>
+          <div style="display:flex;gap:8px;align-items:center">${route.name === 'ofertas' ? `<div class="timer" id="timer" style="margin-right:8px"></div>` : ''}<button class="btn btn-ghost btn-sm filter-toggle" data-a="ftoggle">${I.filter(14)} Filtros<span class="fcount" id="fcount"></span></button>
+          <select class="select" data-in="fsort" aria-label="Ordenar">${SORTS.map(([k, n]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
+        <div class="achips" id="achips"></div>
         <div id="results"></div>
       </section>
     </div>
   </div></div>`;
 }
-function filterResults() {
-  const r = S.route; const f = S.ui.f; const q = norm(r.query.q || '');
-  let ps = products();
-  if (r.name === 'ofertas') ps = ps.filter((p) => p.offer || p.badge);
-  if (q) ps = ps.filter((p) => { const hay = norm(`${p.name} ${p.sub} ${p.fabric} ${store(p.store).name} ${store(p.store).street} ${p.cats.map((c) => cat(c)?.name).join(' ')}`); return q.split(/\s+/).every((w) => hay.includes(w.replace(/s$/, ''))); });
-  if (f.cats.length) ps = ps.filter((p) => p.cats.some((c) => f.cats.includes(c)));
-  if (f.stores.length) ps = ps.filter((p) => f.stores.includes(p.store));
-  if (f.size) ps = ps.filter((p) => p.sizes.includes(f.size));
-  const mn = parseFloat(String(f.min).replace(',', '.')); const mx = parseFloat(String(f.max).replace(',', '.'));
-  if (!isNaN(mn)) ps = ps.filter((p) => p.tiers[0][1] >= mn);
-  if (!isNaN(mx)) ps = ps.filter((p) => p.tiers[0][1] <= mx);
-  if (f.sort === 'low') ps.sort((a, b) => a.tiers[0][1] - b.tiers[0][1]);
-  if (f.sort === 'high') ps.sort((a, b) => b.tiers[0][1] - a.tiers[0][1]);
-  if (f.sort === 'sold') ps.sort((a, b) => b.sold - a.sold);
-  const el = $('#results'); if (!el) return;
-  el.innerHTML = ps.length ? `<p class="muted" style="font-size:13px;margin-bottom:12px">${plural(ps.length, 'produto encontrado', 'produtos encontrados')}</p><div class="grid g4">${ps.map(pcard).join('')}</div>`
-    : `<div class="empty"><div class="ic">${I.search(26)}</div><h3>Nenhum produto encontrado</h3><p>Tente outro termo ou limpe os filtros.</p><button class="btn btn-dark" data-a="freset">Limpar filtros</button></div>`;
+
+function filtersHTML(base, f) {
+  const opt = (g, v, label, n, on, extra = '') => `<button class="fopt ${on ? 'on' : ''}" data-a="fx" data-g="${g}" data-v="${esc(v)}" ${!n && !on ? 'disabled' : ''} aria-pressed="${on}">${extra || '<i class="box"></i>'}<span>${label}</span><small>${n}</small></button>`;
+  const head = (t, g, show) => `<div class="fhead"><h4>${t}</h4>${show ? `<button class="fclr" data-a="fxclear" data-g="${g}">Limpar</button>` : ''}</div>`;
+  // caminho do nicho
+  const path = [f.pub.map(pubName).join(' + '), f.dept && deptName(f.dept), f.type.join(', ')].filter(Boolean);
+  let h = `<div class="fpath">${path.length ? `<span class="lbl">Seu nicho</span><div>${path.map((x, i) => `${i ? `<i>›</i>` : ''}<b>${esc(x)}</b>`).join('')}</div>` : `<span class="lbl">Monte seu nicho</span><div class="muted">Escolha público e departamento. O filtro mostra só o que faz sentido.</div>`}</div>`;
+  // 1. público
+  const pubs = PUBLICS.map(([k, n]) => [k, n, facet(base, f, 'pub', (p) => p.pub.includes(k))]).filter(([k, , c]) => c || f.pub.includes(k));
+  if (pubs.length > 1 || f.pub.length) h += `<div class="fsec">${head('Para quem', 'pub', f.pub.length)}<div class="fpubs">${pubs.map(([k, n, c]) => `<button class="fpub ${f.pub.includes(k) ? 'on' : ''}" data-a="fx" data-g="pub" data-v="${k}">${n}<small>${c}</small></button>`).join('')}</div></div>`;
+  // 2. departamento
+  const deps = DEPTS.map(([k, n]) => [k, n, facet(base, f, ['dept', 'type', 'size'], (p) => p.dept === k)]).filter(([k, , c]) => c || f.dept === k);
+  h += `<div class="fsec">${head('Departamento', 'dept', f.dept)}<div class="fdeps">${deps.map(([k, n, c]) => `<button class="fdep ${f.dept === k ? 'on' : ''}" data-a="fx" data-g="dept" data-v="${k}">${sil(k === 'calcados' ? 'shoe' : k === 'jeans' ? 'pants' : k === 'moda-praia' ? 'bikini' : k === 'acessorios' ? 'bag' : k === 'fitness' ? 'set' : 'tee', f.dept === k ? '#fff' : '#5b6472')}<span>${n}</span><small>${c}</small></button>`).join('')}</div></div>`;
+  // 3. tipo (só depois do departamento)
+  if (f.dept) {
+    const types = [...new Set(base.filter((p) => passes(p, f, 'type')).map((p) => p.type))].sort((a, b) => a.localeCompare(b));
+    if (types.length) h += `<div class="fsec">${head(`Tipo de ${deptName(f.dept).toLowerCase()}`, 'type', f.type.length)}${types.map((t) => opt('type', t, t, facet(base, f, 'type', (p) => p.type === t), f.type.includes(t))).join('')}</div>`;
+  }
+  // 4. tamanho: um grupo por sistema, nunca misturado
+  const pool = base.filter((p) => passes(p, f, 'size'));
+  const systems = [...new Set(pool.map((p) => p.sizeSys))];
+  const real = systems.filter((x) => x !== 'unico');
+  if (f.dept || real.length <= 1 || f.size.length) {
+    const groups = (real.length ? real : systems).map((sys) => {
+      const have = new Set(pool.filter((p) => p.sizeSys === sys).flatMap((p) => p.sizes));
+      const ord = SIZE_SYS[sys].order; const list = [...have].sort((a, b) => (ord.indexOf(a) + 1 || 99) - (ord.indexOf(b) + 1 || 99) || a.localeCompare(b, 'pt', { numeric: true }));
+      return [sys, list];
+    }).filter(([, l]) => l.length);
+    if (groups.length) h += `<div class="fsec">${head(groups.length === 1 ? SIZE_SYS[groups[0][0]].label : 'Tamanho', 'size', f.size.length)}${groups.map(([sys, list]) => `<div class="szgrp">${groups.length > 1 ? `<span class="szl">${SIZE_SYS[sys].label}</span>` : ''}<div class="szs">${list.map((s) => { const k = `${sys}:${s}`; const n = facet(base, f, 'size', (p) => sizeKeys(p).includes(k)); return `<button class="sz ${f.size.includes(k) ? 'on' : ''}" data-a="fx" data-g="size" data-v="${esc(k)}" title="${plural(n, 'produto', 'produtos')}">${s}</button>`; }).join('')}</div></div>`).join('')}</div>`;
+  } else {
+    h += `<div class="fsec">${head('Tamanho', 'size', false)}<div class="fhint">${I.spark(13)} Escolha um departamento. Assim roupa mostra P, M, G e calçado mostra numeração.</div></div>`;
+  }
+  // 5. cor
+  const cols = COLOR_FAM.map(([n, hex]) => [n, hex, facet(base, f, 'color', (p) => p.colors.some((c) => famOf(c.name) === n))]).filter(([n, , c]) => c || f.color.includes(n));
+  if (cols.length) h += `<div class="fsec">${head('Cor', 'color', f.color.length)}<div class="fsws">${cols.map(([n, hex, c]) => `<button class="fsw ${f.color.includes(n) ? 'on' : ''}" data-a="fx" data-g="color" data-v="${n}" title="${n} · ${plural(c, 'produto', 'produtos')}"><span style="background:${hex}"></span>${n}</button>`).join('')}</div></div>`;
+  // 6. preço
+  h += `<div class="fsec">${head('Preço por peça', 'price', f.band || f.min || f.max)}<div class="fbands">${BANDS.map(([k, n]) => { const [a, b] = k.split('-'); const c = facet(base, f, 'price', (p) => p.tiers[0][1] >= +a && (!b || p.tiers[0][1] <= +b)); return `<button class="fband ${f.band === k ? 'on' : ''}" data-a="fx" data-g="band" data-v="${k}" ${!c && f.band !== k ? 'disabled' : ''}>${n}<small>${c}</small></button>`; }).join('')}</div>
+    <div class="range"><input data-in="fmin" inputmode="decimal" placeholder="R$ mín." value="${esc(f.min)}" aria-label="Preço mínimo"><input data-in="fmax" inputmode="decimal" placeholder="R$ máx." value="${esc(f.max)}" aria-label="Preço máximo"></div></div>`;
+  // 7. para revender
+  h += `<div class="fsec">${head('Para revender', 'flags', f.flags.length)}${FLAGS.map(([k, n, t]) => opt('flags', k, n, facet(base, f, 'flags', (p) => f.flags.every((x) => FLAGS.find((y) => y[0] === x)[2](p)) && t(p)), f.flags.includes(k), `<i class="tgl"></i>`)).join('')}</div>`;
+  // 8. lojas
+  const sts = STORES.map((s) => [s, facet(base, f, 'store', (p) => p.store === s.id)]).filter(([s, c]) => c || f.store.includes(s.id)).sort((a, b) => b[1] - a[1]);
+  if (sts.length) h += `<div class="fsec">${head('Loja', 'store', f.store.length)}${sts.map(([s, c]) => opt('store', s.id, `${esc(s.name)}<em>${s.street}</em>`, c, f.store.includes(s.id))).join('')}</div>`;
+  return h;
+}
+
+function activeChips(f) {
+  const c = [];
+  f.pub.forEach((v) => c.push(['pub', v, pubName(v)]));
+  if (f.dept) c.push(['dept', f.dept, deptName(f.dept)]);
+  f.type.forEach((v) => c.push(['type', v, v]));
+  f.size.forEach((v) => { const [sys, s] = v.split(':'); c.push(['size', v, `${sys.startsWith('calcados') ? 'Nº' : 'Tam.'} ${s}`]); });
+  f.color.forEach((v) => c.push(['color', v, v]));
+  if (f.band) c.push(['band', f.band, BANDS.find(([k]) => k === f.band)[1]]);
+  if (f.min || f.max) c.push(['price', '', `${f.min ? 'de R$ ' + f.min : ''} ${f.max ? 'até R$ ' + f.max : ''}`.trim()]);
+  f.flags.forEach((v) => c.push(['flags', v, FLAGS.find(([k]) => k === v)[1]]));
+  f.store.forEach((v) => c.push(['store', v, store(v).name]));
+  return c;
+}
+
+function drawListing() {
+  const r = S.route; const f = S.ui.f; const base = baseSet(r);
+  prune(base, f);
+  const box = $('#filters'); if (!box) return;
+  const n = base.filter((p) => passes(p, f)).length;
+  const sc = box.scrollTop; box.innerHTML = filtersHTML(base, f) + `<button class="btn btn-ghost btn-block btn-sm" style="margin-top:16px" data-a="freset">Limpar filtros</button><button class="btn btn-primary btn-block fapply" data-a="fapply">Ver ${plural(n, 'produto', 'produtos')}</button>`; box.scrollTop = sc;
+  const chips = activeChips(f);
+  $('#achips').innerHTML = chips.length ? chips.map(([g, v, n]) => `<button class="achip" data-a="${g === 'price' ? 'fxclear' : 'fx'}" data-g="${g}" data-v="${esc(v)}">${esc(n)} ${I.x(12)}</button>`).join('') + `<button class="link" data-a="fxclear" data-g="all">Limpar tudo</button>` : '';
+  const fc = $('#fcount'); if (fc) fc.textContent = chips.length ? ` · ${chips.length}` : '';
+  let ps = base.filter((p) => passes(p, f));
+  const rank = r.name === 'mais' ? new Map(base.slice().sort((a, b) => b.sold - a.sold).map((p, i) => [p.id, i + 1])) : null;
+  const sorts = { low: (a, b) => a.tiers[0][1] - b.tiers[0][1], high: (a, b) => b.tiers[0][1] - a.tiers[0][1], sold: (a, b) => b.sold - a.sold, off: (a, b) => offPct(b) - offPct(a) || b.sold - a.sold, min: (a, b) => minQty(a) - minQty(b) };
+  if (sorts[f.sort]) ps = ps.slice().sort(sorts[f.sort]);
+  const el = $('#results');
+  el.innerHTML = ps.length ? `<p class="muted" style="font-size:13px;margin-bottom:12px">${plural(ps.length, 'produto encontrado', 'produtos encontrados')}</p><div class="grid g4">${ps.map((p) => pcard(p, rank?.get(p.id))).join('')}</div>`
+    : `<div class="empty"><div class="ic">${I.search(26)}</div><h3>Nenhum produto com esse filtro</h3><p>Tire um dos filtros acima ou limpe tudo.</p><button class="btn btn-dark" data-a="freset">Limpar filtros</button></div>`;
   markCached();
 }
-listing.mount = () => { filterResults(); if (S.route.name === 'ofertas') home.mount(); };
+function fxToggle(g, v) {
+  const f = S.ui.f;
+  if (g === 'dept') { f.dept = f.dept === v ? '' : v; f.type = []; f.size = []; }
+  else if (g === 'band') { f.band = f.band === v ? '' : v; f.min = ''; f.max = ''; }
+  else { const a = f[g]; const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); }
+  drawListing();
+}
+function fxClear(g) {
+  const f = S.ui.f;
+  if (g === 'all') S.ui.f = { ...newF(f.sort) };
+  else if (g === 'price') { f.band = ''; f.min = ''; f.max = ''; }
+  else if (g === 'dept') { f.dept = ''; f.type = []; f.size = []; }
+  else f[g] = [];
+  drawListing();
+}
+listing.mount = () => { drawListing(); if (S.route.name === 'ofertas') home.mount(); };
 
 /* Produto */
 function pdp(route) {
@@ -442,7 +589,7 @@ function pdp(route) {
         <a class="btn btn-ghost btn-block" href="#/loja/${st.id}">Ver loja</a>
       </div>
     </div>
-    ${related.length ? `<section class="section"><div class="section-head"><h2>Combine no mesmo pedido</h2></div><div class="grid">${related.map(pcard).join('')}</div></section>` : ''}
+    ${related.length ? `<section class="section"><div class="section-head"><h2>Combine no mesmo pedido</h2></div><div class="grid">${related.map((p) => pcard(p)).join('')}</div></section>` : ''}
   </div></div>`;
 }
 pdp.mount = () => refreshGrade('pdp');
@@ -464,7 +611,7 @@ function storePage(route) {
     </section>
     <p class="muted" style="margin:18px 2px 0;max-width:720px">${st.about}</p>
     <section class="section" style="margin-top:24px"><div class="section-head"><h2>Produtos da loja</h2><span class="muted" style="font-size:13px">${plural(ps.length, 'produto', 'produtos')}</span></div>
-      ${ps.length ? `<div class="grid">${ps.map(pcard).join('')}</div>` : `<div class="empty"><h3>Sem produtos ativos</h3></div>`}</section>
+      ${ps.length ? `<div class="grid">${ps.map((p) => pcard(p)).join('')}</div>` : `<div class="empty"><h3>Sem produtos ativos</h3></div>`}</section>
   </div></div>`;
 }
 function storesPage() {
@@ -626,9 +773,9 @@ function successPage(route) {
 }
 successPage.mount = () => confetti();
 function ordersPage() {
-  if (!S.orders.length) return `<div class="page"><div class="wrap"><div class="pagehead"><div><h1>Meus pedidos</h1></div></div><div class="empty"><div class="ic">${I.box(26)}</div><h3>Você ainda não fez pedidos</h3><p>Monte seu primeiro pedido com várias lojas do Brás.</p><a class="btn btn-primary" href="#/busca">Começar a comprar</a></div></div></div>`;
+  if (!S.orders.length) return `<div class="page"><div class="wrap"><div class="pagehead"><div><h1>Últimas compras</h1></div></div><div class="empty"><div class="ic">${I.box(26)}</div><h3>Você ainda não fez pedidos</h3><p>Monte seu primeiro pedido com várias lojas do Brás.</p><a class="btn btn-primary" href="#/busca">Começar a comprar</a></div></div></div>`;
   return `<div class="page"><div class="wrap">
-    <div class="pagehead"><div><h1>Meus pedidos</h1><p>${S.user ? `Olá, ${esc(S.user.name.split(' ')[0])}! ` : ''}Acompanhe a separação e o envio de cada pedido.</p></div>${S.user ? `<button class="link" data-a="logout">Sair da conta</button>` : ''}</div>
+    <div class="pagehead"><div><h1>Últimas compras</h1><p>${S.user ? `Olá, ${esc(S.user.name.split(' ')[0])}! ` : ''}Acompanhe a separação e o envio de cada pedido.</p></div>${S.user ? `<button class="link" data-a="logout">Sair da conta</button>` : ''}</div>
     <div class="olist">${S.orders.slice().reverse().map((o) => { const s = orderStatus(o); return `<div class="oitem">
       <div class="top"><div><b>Pedido #${o.id}</b> <span class="muted" style="font-size:13px">· ${new Date(o.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span></div><span class="status ${['pago', 'separando', 'separando', 'enviado'][s]}">${STEPS[s][0]}</span></div>
       <div class="stores-mini">${o.stores.map((x) => `<span><b>${x.name}</b> · ${x.pcs} pç · ${brl(x.total)}</span>`).join('')}</div>
@@ -637,6 +784,44 @@ function ordersPage() {
   </div></div>`;
 }
 ordersPage.mount = () => later(() => S.route.name === 'pedidos' && render(), 30000);
+
+/* Meu perfil */
+function accountPage() {
+  if (!S.user) { later(() => (location.hash = '#/entrar'), 0); return '<div class="page"></div>'; }
+  const u = S.user; const sh = S.ship || {};
+  const ini = u.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  const spent = S.orders.reduce((a, o) => a + o.total, 0); const pcs = S.orders.reduce((a, o) => a + o.stores.reduce((b, x) => b + x.pcs, 0), 0);
+  const nt = u.notify || ['pedido', 'ofertas'];
+  const fld = (id, label, val, extra = '') => `<div class="field"><label for="pf-${id}">${label}</label><input id="pf-${id}" name="${id}" value="${esc(val || '')}" ${extra}><span class="err-msg"></span></div>`;
+  return `<div class="page"><div class="wrap account">
+    <div class="crumbs"><a href="#/">Início</a> / <span>Meu perfil</span></div>
+    <div class="acc-hero">
+      <span class="avatar lg">${esc(ini)}</span>
+      <div class="who"><h1>${esc(u.name)}</h1><p>${esc(u.store || 'Lojista')} · <span class="ok">${I.verified(13)} Cadastro de revenda verificado</span></p></div>
+      <div class="acc-stats"><div><b>${S.orders.length}</b><small>compras</small></div><div><b>${pcs}</b><small>peças</small></div><div><b>${brl0(spent)}</b><small>em compras</small></div></div>
+    </div>
+    <form class="acc-grid" data-form="profile" novalidate>
+      <div class="panel"><h3>Dados da loja</h3><p>Usamos para emitir a nota e liberar preço de revenda.</p>
+        <div class="fields2">${fld('store', 'Nome da loja', u.store, 'required')}${fld('doc', 'CNPJ ou CPF', u.doc, 'required data-mask="cnpj" inputmode="numeric"')}</div>
+        ${fld('name', 'Seu nome', u.name, 'required')}
+        <div class="fields2">${fld('phone', 'WhatsApp', u.phone, 'required data-mask="phone" inputmode="tel"')}${fld('email', 'E-mail', u.email, 'required type="email"')}</div>
+      </div>
+      <div class="panel"><h3>Entrega padrão</h3><p>Já vem preenchido quando você fecha um pedido.</p>
+        <div class="field"><label for="pf-exc">Excursão preferida</label><select id="pf-exc" name="exc">${EXCURSIONS.map((e) => `<option ${sh.exc === e ? 'selected' : ''}>${e}</option>`).join('')}</select></div>
+        <div class="fields2">${fld('guide', 'Guia da excursão', sh.guide)}${fld('city', 'Cidade / UF', u.city || 'Uberlândia / MG')}</div>
+      </div>
+      <div class="panel"><h3>Avisos</h3><p>Escolha o que chega no seu WhatsApp.</p>
+        ${[['pedido', 'Status do pedido', 'Separado, enviado e na excursão'], ['ofertas', 'Ofertas do dia', 'Um resumo por dia, às 7h'], ['estoque', 'Volta ao estoque', 'Quando um tamanho que acabou voltar'], ['lojas', 'Novidades das lojas que sigo', 'Coleção nova das suas lojas']].map(([k, n, d]) => `<label class="ntf"><input type="checkbox" name="nt" value="${k}" ${nt.includes(k) ? 'checked' : ''}><span class="switch"></span><span><b>${n}</b><small>${d}</small></span></label>`).join('')}
+      </div>
+      <div class="panel"><h3>Segurança</h3><p>Troque sua senha quando quiser.</p>
+        <div class="field"><label for="pf-pw">Senha atual</label><input id="pf-pw" type="password" placeholder="••••••••" autocomplete="current-password"></div>
+        <div class="field"><label for="pf-pw2">Nova senha</label><input id="pf-pw2" type="password" placeholder="Mínimo 8 caracteres" autocomplete="new-password"></div>
+        <button type="button" class="btn btn-ghost btn-sm" data-a="pwchange">Trocar senha</button>
+      </div>
+      <div class="acc-save"><a class="btn btn-ghost" href="#/pedidos">${I.box(16)} Ver últimas compras</a><button class="btn btn-primary" type="submit">Salvar alterações</button></div>
+    </form>
+  </div></div>`;
+}
 
 function confetti() {
   const cv = $('#confetti'); if (!cv || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -911,7 +1096,7 @@ function newProductModal() {
 
 /* ============ Router ============ */
 const ROUTES = [
-  [/^$/, 'home', home], [/^c\/([\w-]+)$/, 'cat', listing], [/^busca$/, 'busca', listing], [/^ofertas$/, 'ofertas', listing],
+  [/^$/, 'home', home], [/^c\/([\w-]+)$/, 'cat', listing], [/^busca$/, 'busca', listing], [/^ofertas$/, 'ofertas', listing], [/^mais-vendidos$/, 'mais', listing], [/^descontos$/, 'descontos', listing], [/^conta$/, 'conta', accountPage],
   [/^p\/([\w-]+)$/, 'produto', pdp], [/^loja\/([\w-]+)$/, 'loja', storePage], [/^lojas$/, 'lojas', storesPage],
   [/^carrinho$/, 'carrinho', cartPage], [/^entrega$/, 'entrega', shipPage], [/^pagamento$/, 'pagamento', payPage], [/^sucesso\/(\d+)$/, 'sucesso', successPage],
   [/^pedidos$/, 'pedidos', ordersPage], [/^entrar$/, 'entrar', authPage], [/^vender$/, 'vender', sellPage], [/^como-funciona$/, 'como', howPage],
@@ -929,7 +1114,7 @@ function render() {
   const bare = ['carrinho', 'entrega', 'pagamento', 'sucesso', 'painel'].includes(r.name);
   const html = r.fn(r);
   if (!html && r.name !== 'home') return; // redirecionou
-  const glass = ['busca', 'cat', 'ofertas', 'loja', 'home'].includes(r.name);
+  const glass = ['busca', 'cat', 'ofertas', 'mais', 'descontos', 'loja', 'home'].includes(r.name);
   document.body.classList.toggle('glassy', glass);
   $('#app').innerHTML = bare ? `<main>${html}</main>` : `${header(r)}<main>${html}</main>${footer()}`;
   r.fn.mount?.(r);
@@ -945,7 +1130,7 @@ const A = {
   drawer: openDrawer, closedrawer: closeDrawer, close: closeModal,
   fav: (el) => { const id = el.dataset.id; const i = S.favs.indexOf(id); if (i >= 0) S.favs.splice(i, 1); else S.favs.push(id); el.classList.toggle('on'); save(); toast(i >= 0 ? 'Removido dos favoritos' : 'Salvo nos favoritos'); },
   quick: (el) => quickModal(product(el.dataset.id)),
-  homecat: (el) => { S.ui.homeCat = el.dataset.k; $$('[data-a=homecat]').forEach((b) => b.classList.toggle('on', b === el)); const k = el.dataset.k; $('#bestgrid').innerHTML = products().filter((p) => k === 'todos' || p.cats.includes(k)).sort((a, b) => b.sold - a.sold).slice(0, 10).map(pcard).join(''); markCached(); },
+  homecat: (el) => { S.ui.homeCat = el.dataset.k; $$('[data-a=homecat]').forEach((b) => b.classList.toggle('on', b === el)); const k = el.dataset.k; $('#bestgrid').innerHTML = products().filter((p) => k === 'todos' || p.cats.includes(k)).sort((a, b) => b.sold - a.sold).slice(0, 10).map((p) => pcard(p)).join(''); markCached(); },
   step: (el) => { const g = S.ui[el.dataset.ctx]; const p = product(g.pid); const s = el.dataset.s; const max = p.stock[p.sizes.indexOf(s)]; g.grade[s] = Math.max(0, Math.min(max, (g.grade[s] || 0) + +el.dataset.d)); refreshGrade(el.dataset.ctx); },
   closed: (el) => { const g = S.ui[el.dataset.ctx]; const p = product(g.pid); p.sizes.forEach((s) => (g.grade[s] = 1)); refreshGrade(el.dataset.ctx); },
   double: (el) => { const g = S.ui[el.dataset.ctx]; const p = product(g.pid); p.sizes.forEach((s, i) => (g.grade[s] = Math.min(p.stock[i], (g.grade[s] || 0) + 1))); refreshGrade(el.dataset.ctx); },
@@ -987,8 +1172,11 @@ const A = {
     }, 1800);
   },
   ftoggle: () => $('#filters').classList.toggle('open'),
-  fsize: (el) => { S.ui.f.size = S.ui.f.size === el.dataset.s ? '' : el.dataset.s; $$('[data-a=fsize]').forEach((b) => b.classList.toggle('on', b.dataset.s === S.ui.f.size)); filterResults(); },
-  freset: () => { S.ui.fkey = null; if (S.route.query.q) location.hash = '#/busca'; else render(); },
+  fx: (el) => fxToggle(el.dataset.g, el.dataset.v),
+  fxclear: (el) => fxClear(el.dataset.g),
+  fapply: () => { $('#filters').classList.remove('open'); $('#achips').scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+  umenu: (el) => { const m = el.closest('.umenu'); const open = !m.classList.contains('open'); m.classList.toggle('open', open); el.setAttribute('aria-expanded', open); },
+  freset: () => { S.ui.fkey = null; if (S.route.query.q || S.route.name === 'cat') location.hash = '#/busca'; else render(); },
   authtab: (el) => { S.ui.authTab = el.dataset.t; render(); },
   flip: () => { S.ui.flip = !S.ui.flip; const f = $('#flip'); f.classList.toggle('on', S.ui.flip); $$('.face', f).forEach((x) => x.toggleAttribute('aria-hidden')); later(() => $(S.ui.flip ? '.back .role' : '.front input', f)?.focus({ preventScroll: true }), 650); },
   role: (el) => {
@@ -1000,13 +1188,14 @@ const A = {
     }, 350);
   },
   demologin: () => { S.user = { name: 'Juliana Prado', store: 'Loja da Ju', doc: '12.345.678/0001-90', phone: '(11) 9 8765-4321', email: 'ju@lojadaju.com.br' }; save(); toast('Bem-vinda, Juliana! Preços de revenda liberados'); location.hash = '#/'; },
-  logout: () => { S.user = null; save(); toast('Você saiu da conta'); location.hash = '#/'; },
+  logout: () => { S.user = null; save(); toast('Você saiu da conta'); if (location.hash === '#/' || location.hash === '') render(); else location.hash = '#/'; },
   scroll: (el, e) => { e.preventDefault(); document.getElementById(el.dataset.t)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   dfilter: (el) => { S.ui.dfilter = el.dataset.k; render(); },
   sorder: (el) => sellerOrderModal(el.dataset.id),
   advance: (el) => { const o = S.sOrders.find((x) => String(x.id) === el.dataset.id); o.status = o.status === 'novo' ? 'separando' : 'enviado'; save(); closeModal(); toast(o.status === 'enviado' ? `Pedido #${o.id} enviado. Repasse liberado!` : `Pedido #${o.id} em separação`); render(); },
   restock: (el) => { const p = product('vestido-midi-alcinha'); p.stock[3] += 60; el.disabled = true; el.textContent = 'Estoque reposto ✓'; el.previousElementSibling.innerHTML = '<b>Tudo certo!</b> GG do vestido midi agora com ' + p.stock[3] + ' peças.'; toast('Estoque atualizado'); },
   newprod: newProductModal,
+  pwchange: () => { const a = $('#pf-pw'); const b = $('#pf-pw2'); if (!a.value || b.value.length < 8) return toast('Informe a senha atual e uma nova com 8 caracteres'); a.value = b.value = ''; toast('Senha alterada'); },
   toggleprod: (el) => { const id = el.dataset.id; const i = S.inactive.indexOf(id); if (i >= 0) S.inactive.splice(i, 1); else S.inactive.push(id); el.classList.toggle('on'); save(); toast(i >= 0 ? 'Produto ativado na vitrine' : 'Produto pausado'); },
   dchat: (el) => { S.ui.dchat = el.dataset.id; render(); },
   squick: (el) => sendChat(el.textContent, true),
@@ -1014,6 +1203,7 @@ const A = {
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-a]');
   if (!e.target.closest('.search-wrap')) closeSuggest();
+  if (!e.target.closest('.umenu') || e.target.closest('.udrop a')) $('#umenu')?.classList.remove('open');
   if (!el) return;
   const fn = A[el.dataset.a]; if (!fn) return;
   if (el.tagName === 'BUTTON' || el.dataset.a === 'scroll') e.preventDefault();
@@ -1034,12 +1224,11 @@ document.addEventListener('input', (e) => {
   if (el.id === 'q') suggest(el.value);
   const k = el.dataset.in; if (!k) return;
   if (k === 'grade') { const g = S.ui[el.dataset.ctx]; const p = product(g.pid); const max = p.stock[p.sizes.indexOf(el.dataset.s)]; g.grade[el.dataset.s] = Math.max(0, Math.min(max, parseInt(el.value.replace(/\D/g, '')) || 0)); refreshGrade(el.dataset.ctx); }
-  if (k === 'fmin' || k === 'fmax') { S.ui.f[k.slice(1)] = el.value; filterResults(); }
 });
 document.addEventListener('change', (e) => {
   const el = e.target; const k = el.dataset.in; if (!k) return;
-  if (k === 'fcat' || k === 'fstore') { const arr = S.ui.f[k === 'fcat' ? 'cats' : 'stores']; const i = arr.indexOf(el.value); if (el.checked && i < 0) arr.push(el.value); if (!el.checked && i >= 0) arr.splice(i, 1); filterResults(); }
-  if (k === 'fsort') { S.ui.f.sort = el.value; filterResults(); }
+  if (k === 'fmin' || k === 'fmax') { S.ui.f[k.slice(1)] = el.value.replace(/[^\d,.]/g, ''); S.ui.f.band = ''; drawListing(); }
+  if (k === 'fsort') { S.ui.f.sort = el.value; drawListing(); }
   if (k === 'grade') el.value = S.ui[el.dataset.ctx].grade[el.dataset.s] || 0;
   if (k === 'upload' && el.files[0]) {
     const r = new FileReader();
@@ -1064,6 +1253,13 @@ function validate(form) {
 }
 const formData = (f) => Object.fromEntries(new FormData(f));
 const FORMS = {
+  profile: (f) => {
+    if (!validate(f)) return; const d = formData(f);
+    S.user = { ...S.user, name: d.name, store: d.store, doc: d.doc, phone: d.phone, email: d.email, city: d.city };
+    S.ship = { ...S.ship, store: d.store, doc: d.doc, name: d.name, phone: d.phone, exc: d.exc, guide: d.guide };
+    S.user.notify = $$('input[name=nt]', f).filter((i) => i.checked).map((i) => i.value);
+    save(); toast('Perfil atualizado'); render();
+  },
   search: (f) => { const q = f.q.value.trim(); closeSuggest(); location.hash = q ? `#/busca?q=${encodeURIComponent(q)}` : '#/busca'; },
   ship: (f) => { if (!validate(f)) return; S.ship = formData(f); save(); location.hash = '#/pagamento'; },
   login: (f) => { if (!validate(f)) return; const em = f.email.value; S.user = { name: em.split('@')[0].replace(/\W/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), email: em }; save(); toast('Login feito. Preços de revenda liberados'); location.hash = '#/'; },
@@ -1076,7 +1272,7 @@ const FORMS = {
     if (!validate(f)) return; const d = formData(f); const price = parseFloat(String(d.price).replace(',', '.')); if (!price) { f.price.closest('.field').classList.add('invalid'); return; }
     const sizes = $$('input[name=sz]:checked', f).map((i) => i.value); const mn = parseInt(d.min) || 6;
     const p = { id: 'novo-' + uid(), name: d.name, store: SELLER_ID, cats: [d.cat], sub: cat(d.cat).name, icon: d.icon, ref: 'CL-' + Math.floor(3000 + Math.random() * 999), fabric: 'Informada pela loja', badge: 'Novidade', tiers: [[mn, price], [24, +(price * .9).toFixed(2)], [60, +(price * .82).toFixed(2)]], sizes: sizes.length ? sizes : ['Único'], stock: (sizes.length ? sizes : [1]).map(() => 50), colors: [{ name: 'Única', hex: cat(d.cat).color }], photos: [], photoData: S.ui.upload || null, sold: 0, desc: 'Produto cadastrado agora pelo painel da loja.', length: '—' };
-    S.custom.push(p); S.ui.upload = null; save(); closeModal(); toast('Produto publicado no marketplace', ['Ver na vitrine', `#/p/${p.id}`]);
+    enrich(p); S.custom.push(p); S.ui.upload = null; save(); closeModal(); toast('Produto publicado no marketplace', ['Ver na vitrine', `#/p/${p.id}`]);
     if (S.route.name === 'painel') { location.hash = '#/painel/produtos'; render(); }
   },
 };

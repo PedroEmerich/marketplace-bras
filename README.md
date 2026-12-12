@@ -10,14 +10,16 @@ Feito em HTML, CSS e JavaScript puro (ES modules), sem build. Os dados ficam no 
 **Comprador (lojista)**
 - Home com contador das Ofertas do dia, categorias, mais vendidos com filtro e lojas em destaque
 - Busca com sugestões ao digitar (produtos e lojas)
-- Listagem com filtros por categoria, preço, tamanho e loja, e ordenação
+- Filtro em camadas: público → departamento → tipo. Tamanho muda conforme o nicho (roupa mostra P/M/G, calçado mostra numeração, nunca misturado). Cor, faixa de preço, filtros de revenda e loja, sempre com contagem
+- Menu: Todos os produtos, Ofertas do dia, Mais vendidos (ranking), Descontos (preço riscado e % off), Lojas
+- Menu da conta: Meu perfil, Últimas compras e Sair
 - Página do produto: galeria com zoom, cores, **grade aberta** por tamanho, preço por faixa de quantidade, estoque
 - Cards com **Comprar** (compra direta, vai direto para entrega e Pix) e botão de **carrinho +** (adiciona na hora)
 - Catálogo "Todos os produtos" com filtros e cards translúcidos
 - Chat com a loja (respostas automáticas)
 - Carrinho com várias lojas, **pedido mínimo por loja** com barra de progresso, editar grade
 - Checkout em 3 passos: Pedido → Entrega (excursão, transportadora ou retirada) → Pagamento **Pix** (QR, copia e cola, prazo)
-- Confirmação com acompanhamento do pedido e "Meus pedidos"
+- Confirmação com acompanhamento do pedido e "Últimas compras"
 - Entrar / criar conta (CNPJ ou MEI, com máscara e validação)
 
 **Lojista do Brás (vendedor)**
