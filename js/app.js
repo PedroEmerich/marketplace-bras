@@ -342,7 +342,7 @@ function home() {
 
     <section class="section">
       <div class="section-head"><div><h2>Lojas em destaque no Brás</h2><p>Lojas verificadas com mais vendas e melhor avaliação.</p></div><a class="link" href="#/lojas">Ver todas as lojas</a></div>
-      <div class="stores">${STORES.slice(0, 4).map((x) => scard(x, true)).join('')}</div>
+      <div class="stores hscroll">${STORES.slice(0, 4).map((x) => scard(x, true)).join('')}</div>
     </section>
 
     <section class="section">
