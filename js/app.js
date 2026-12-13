@@ -340,13 +340,6 @@ function home() {
       </div>
     </section>
 
-    <section class="perks">
-      <div class="perk"><span class="ic">${I.store(17)}</span><div><b>Direto do fornecedor</b><small>Lojas reais do Brás, sem atravessador</small></div></div>
-      <div class="perk"><span class="ic">${I.grid(17)}</span><div><b>Grade aberta</b><small>Escolha quantos de cada tamanho</small></div></div>
-      <div class="perk"><span class="ic">${I.trend(17)}</span><div><b>Mais peças, menor preço</b><small>Desconto por faixa de quantidade</small></div></div>
-      <div class="perk"><span class="ic">${I.truck(17)}</span><div><b>Um frete, várias lojas</b><small>Excursão, transportadora ou retirada</small></div></div>
-    </section>
-
     <section class="section">
       <div class="section-head"><div><h2>Lojas em destaque no Brás</h2><p>Lojas verificadas com mais vendas e melhor avaliação.</p></div><a class="link" href="#/lojas">Ver todas as lojas</a></div>
       <div class="stores">${STORES.slice(0, 4).map((x) => scard(x, true)).join('')}</div>

@@ -159,11 +159,6 @@ main { min-height: 60vh; }
 .timer { display: flex; align-items: center; gap: 6px; font-weight: 700; }
 .timer span { background: var(--ink); color: #fff; border-radius: 8px; min-width: 40px; height: 40px; display: grid; place-items: center; font-size: 17px; font-variant-numeric: tabular-nums; }
 
-.perks { margin-top: 22px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px 16px; }
-.perk { display: flex; gap: 12px; align-items: flex-start; }
-.perk .ic { width: 34px; height: 34px; border-radius: 9px; background: var(--blue-50); color: var(--blue); display: grid; place-items: center; flex-shrink: 0; }
-.perk b { display: block; font-size: 13.5px; }
-.perk small { color: var(--muted); font-size: 12px; }
 
 .section { margin-top: 44px; }
 .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
@@ -640,7 +635,6 @@ main { min-height: 60vh; }
   .hero-main h1 { font-size: 36px; }
   .grid, .grid.g4 { grid-template-columns: repeat(3, 1fr); }
   .stores { grid-template-columns: repeat(2, 1fr); }
-  .perks { grid-template-columns: repeat(2, 1fr); }
   .steps { grid-template-columns: repeat(2, 1fr); }
   .pdp, .pdp-lower { grid-template-columns: 1fr; }
   .gallery { position: static; }
@@ -682,7 +676,6 @@ main { min-height: 60vh; }
   .grid, .grid.g4 { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .cats { grid-template-columns: repeat(3, 1fr); }
   .stores { grid-template-columns: 1fr; }
-  .perks { grid-template-columns: 1fr; }
   .steps { grid-template-columns: 1fr; }
   .footer .cols { grid-template-columns: 1fr; }
   .pcard h3 { font-size: 13px; }
